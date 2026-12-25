@@ -35,7 +35,9 @@ with app.app_context():
     ids = (e1.id, e2.id, svc.id, co.id)
     t = today_ar()
     def free(eid):
-        for i in range(1, 30):
+        # Desde pasado mañana: un turno de mañana puede caer dentro del límite de
+        # cancelación (24 h) según la hora en que se corra la prueba.
+        for i in range(2, 30):
             d = t + timedelta(days=i)
             if holiday_name(d): continue
             sl = get_availability_for_day(co, svc, d, eid)

@@ -15,19 +15,16 @@ un asistente decorativo, el negocio queda con disponibilidad real al publicar.
 """
 from __future__ import annotations
 import os
-import re
-import unicodedata
-import uuid
 from datetime import datetime, time, timedelta
-from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
+from flask import Blueprint, flash, redirect, render_template, request, url_for
 from flask_login import login_user, current_user
-from werkzeug.utils import secure_filename
 from ..extensions import db, limiter
-from ..models import AdminUser, Appointment, Company, CompanyConfig, Service, CompanyHours, Employee, EmployeeSchedule, UploadedImage
+from ..models import AdminUser, Appointment, Company, CompanyConfig, Service, CompanyHours, Employee, EmployeeSchedule
 from ..services.email_service import send_welcome_admin
 from ..timeutils import TZ_NAME
 from ..plans import TRIAL_DAYS, plan_code, plan_limit
 from ..utils import ADDRESS_FIELDS, apply_address, is_reserved_slug, read_address_form, slugify
+from ..services.storage import save_image
 
 PLANES_REGISTRO = ('BASE', 'PRO', 'PREMIUM')
 LOGO_EXTS  = {'png', 'jpg', 'jpeg'}
@@ -146,10 +143,8 @@ def _save_logo(file_storage, company_id) -> str | None:
     if not (is_png or is_jpeg):
         return None
     mime_type = 'image/png' if is_png else 'image/jpeg'
-    image = UploadedImage(company_id=company_id, mime_type=mime_type, data=file_storage.read())
-    db.session.add(image)
-    db.session.flush()
-    return url_for('media.serve_image', image_id=image.id)
+    # En la base o en el bucket S3/R2, según la configuración (services/storage.py).
+    return save_image(company_id, mime_type, file_storage.read())
 
 
 # ── Paso 1: crear cuenta ──────────────────────────────────────────────

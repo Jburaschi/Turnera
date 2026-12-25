@@ -1,0 +1,120 @@
+{# Sección del panel: se incluye desde admin_dashboard.html #}
+{% import '_icons.html' as ic %}
+{% import '_address_fields.html' as addr %}
+{% import '_plan_lock.html' as pl %}
+      {% set block_type_labels = {'vacation':'Vacaciones','training':'Capacitación','manual':'Bloqueo manual','holiday':'Feriado'} %}
+      {% set block_type_colors = {'vacation':('#eafaf0','#16a34a'),'training':('#f3ecfe','#7c3aed'),'manual':('#fff6e4','#c98a1e'),'holiday':('#fef2f2','#dc2626')} %}
+      <div class="admin-page-header">
+        <div class="d-flex align-items-center gap-3">
+          <span class="admin-section-icon">{{ ic.icon('ban', 22) }}</span>
+          <div>
+            <h1 class="admin-page-title">Bloqueos de agenda</h1>
+            <p class="admin-page-sub">Gestioná vacaciones, capacitaciones y bloqueos.</p>
+          </div>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="collapse" data-bs-target="#new-block-form">
+          {{ ic.icon('plus', 15) }} Nuevo bloqueo
+        </button>
+      </div>
+
+      <div class="admin-card collapse mb-3" id="new-block-form">
+        <div class="admin-card-header"><h2 class="admin-card-title">Nuevo bloqueo</h2></div>
+        <div class="admin-card-body">
+          <form method="post" action="{{ url_for('admin.create_blocked_period', slug=company.slug) }}" class="row g-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="col-md-4"><label class="form-label">Título</label><input class="form-control" name="title" placeholder="Vacaciones, corte..."></div>
+            <div class="col-md-4"><label class="form-label">Tipo</label>
+              <select class="form-select" name="block_type">
+                <option value="manual">Bloqueo manual</option>
+                <option value="vacation">Vacaciones</option>
+                <option value="training">Capacitación</option>
+                <option value="holiday">Feriado</option>
+              </select>
+            </div>
+            <div class="col-md-4"><label class="form-label">Profesional</label><select class="form-select" name="employee_id"><option value="">Toda la empresa</option>{% for p in company.employees %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></div>
+            <div class="col-md-3"><label class="form-label">Fecha inicio</label><input class="form-control" type="date" name="start_date" required></div>
+            <div class="col-md-3"><label class="form-label">Hora inicio</label><input class="form-control" type="time" name="start_time" required></div>
+            <div class="col-md-3"><label class="form-label">Fecha fin</label><input class="form-control" type="date" name="end_date" required></div>
+            <div class="col-md-3"><label class="form-label">Hora fin</label><input class="form-control" type="time" name="end_time" required></div>
+            <div class="col-12"><label class="form-label">Notas</label><input class="form-control" name="notes"></div>
+            <div class="col-12"><button class="btn btn-primary">Crear bloqueo</button></div>
+          </form>
+        </div>
+      </div>
+
+      {% if upcoming_holidays and blocked_type_filter in ('', 'holiday') %}
+      <section class="admin-card hol-card mb-3">
+        <div class="hol-head">
+          <span class="pf-card-icon" style="background:#fef2f2;color:#dc2626;">{{ ic.icon('calendar-off', 18) }}</span>
+          <div>
+            <h2 class="pf-card-title">Feriados nacionales</h2>
+            <p class="pf-card-sub">Se cargan solos: esos días tu agenda queda cerrada y no se ofrecen turnos. Si atendés algún feriado, tocá «Eliminar» y ese día se habilitan los turnos.</p>
+          </div>
+        </div>
+        <ul class="hol-list">
+          {% for h in upcoming_holidays %}
+          <li class="hol-row {{ 'is-open' if h.open }} {{ 'hol-row--extra' if loop.index > 6 }}">
+            <span class="hol-date"><strong>{{ h.day.strftime('%d/%m') }}</strong><small>{{ ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'][h.day.weekday()] }}</small></span>
+            <span class="hol-name">
+              {{ h.name }}
+              {% if h.booked and not h.open %}<small class="hol-warn">{{ h.booked }} turno{{ 's' if h.booked != 1 }} reservado{{ 's' if h.booked != 1 }} ese día — no se cancelan solos</small>{% endif %}
+            </span>
+            {% if h.open %}
+              <span class="entity-badge entity-badge--active">Abierto</span>
+              <form method="post" action="{{ url_for('admin.toggle_holiday', slug=company.slug, day=h.day.isoformat(), action='close') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="pf-btn-soft hol-btn">Volver a cerrar</button>
+              </form>
+            {% else %}
+              <span class="entity-badge" style="background:#fef2f2;color:#dc2626;">Cerrado</span>
+              <form method="post" action="{{ url_for('admin.toggle_holiday', slug=company.slug, day=h.day.isoformat(), action='open') }}"
+                    onsubmit="return confirm('¿Atendés el {{ h.day.strftime('%d/%m') }} ({{ h.name }})? Ese día se van a poder reservar turnos.');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="admin-icon-btn hol-del" title="Eliminar este feriado y habilitar turnos">{{ ic.icon('trash', 15) }}<span>Eliminar</span></button>
+              </form>
+            {% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+        {% if upcoming_holidays|length > 6 %}
+        <button type="button" class="hol-more" onclick="this.closest('.hol-card').classList.add('is-expanded'); this.remove();">Ver los {{ upcoming_holidays|length }} feriados de los próximos 12 meses</button>
+        {% endif %}
+      </section>
+      {% endif %}
+
+      <div class="admin-tabs mb-3">
+        <a class="admin-tab {{ 'active' if not blocked_type_filter }}" href="{{ url_for('admin.dashboard', slug=company.slug, section='blocked') }}">Todos</a>
+        {% for key, label in block_type_labels.items() %}
+        <a class="admin-tab {{ 'active' if blocked_type_filter == key }}" href="{{ url_for('admin.dashboard', slug=company.slug, section='blocked', block_type=key) }}">{{ label }}</a>
+        {% endfor %}
+      </div>
+
+      <div class="admin-card">
+        <div class="admin-table-wrap">
+          <table class="admin-table m-cards">
+            <thead><tr><th>Título</th><th>Tipo</th><th>Profesional</th><th>Desde</th><th>Hasta</th><th style="text-align:right;">Acciones</th></tr></thead>
+            <tbody>
+              {% for block in blocked_periods %}
+              {% set bg, fg = block_type_colors.get(block.block_type, block_type_colors['manual']) %}
+              <tr>
+                <td class="fw-semibold">{{ block.title }}</td>
+                <td><span class="entity-badge" style="background:{{ bg }};color:{{ fg }};">{{ block_type_labels.get(block.block_type, 'Bloqueo manual') }}</span></td>
+                <td>{{ block.employee.name if block.employee else 'Empresa completa' }}</td>
+                <td>{{ block.start_dt.strftime('%d/%m/%Y %H:%M') }}</td>
+                <td>{{ block.end_dt.strftime('%d/%m/%Y %H:%M') }}</td>
+                <td style="text-align:right;">
+                  <form method="post" action="{{ url_for('admin.delete_blocked_period', slug=company.slug, block_id=block.id) }}" style="display:inline;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button class="admin-icon-btn" title="Eliminar">{{ ic.icon('trash', 15) }}</button>
+                  </form>
+                </td>
+              </tr>
+              {% else %}
+              <tr><td colspan="6" class="text-secondary text-center py-4 small">No hay bloqueos {{ 'de este tipo' if blocked_type_filter else 'cargados' }}.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    <!-- ════ COMPANY ══════════════════════════════════════ -->

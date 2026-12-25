@@ -416,6 +416,7 @@ def manage_appointment_reschedule(slug, token):
     old_dt = appointment.start_dt
     appointment.start_dt = selected['start']
     appointment.end_dt   = selected['end']
+    appointment.reminder_sent = False      # el recordatorio vale para el horario nuevo
     audit_log.log_rescheduled(appointment, old_dt, selected['start'],
                               notes='Reprogramado por el cliente')
     try:

@@ -1,0 +1,395 @@
+{# Scripts del panel: se incluye desde admin_dashboard.html #}
+<script>
+  window.TURNEX_EMPLOYEES_BY_SERVICE = {{ employees_by_service|tojson }};
+  window.TURNEX_SELECTED_MANUAL_EMPLOYEE_ID = {{ manual_employee_id|tojson }};
+  window.TURNEX_ADMIN_SLOTS_URL = "{{ url_for('admin.admin_slots_api', slug=company.slug) }}";
+  window.TURNEX_ADMIN_MONTH_URL = "{{ url_for('admin.admin_month_slots_api', slug=company.slug) }}";
+</script>
+<script src="{{ url_for('static', filename='admin_agenda.js') }}"></script>
+<script src="{{ url_for('static', filename='admin_nt_calendar.js') }}"></script>
+<script>
+// ── Nuevo Turno Panel ──────────────────────────────────────
+(function () {
+  const agendaMain  = document.getElementById('agenda-main');
+  const ntPanel     = document.getElementById('nuevo-turno-panel');
+  const btnOpen     = document.getElementById('btn-nuevo-turno');
+  const btnOpenQuick= document.getElementById('btn-nuevo-turno-quick');
+  const btnOpenEmpty= document.getElementById('btn-nuevo-turno-empty');
+  const btnClose    = document.getElementById('btn-cancelar-nuevo-turno');
+
+  const ntService   = document.getElementById('nt-service');
+  const ntEmployee  = document.getElementById('nt-employee');
+  const ntDate      = document.getElementById('nt-date');
+  const ntSlotsGrid = document.getElementById('nt-slots-grid');
+  const ntSlotsState= document.getElementById('nt-slots-state');
+  const ntStartDt   = document.getElementById('nt-start-dt');
+  const ntConfirmBar= document.getElementById('nt-confirm-bar');
+  const ntConfirmSum= document.getElementById('nt-confirm-summary');
+  const ntCustomer  = document.getElementById('nt-customer-id');
+  const ntGuestName = document.getElementById('nt-guest-name');
+  const ntGuestPhone= document.getElementById('nt-guest-phone');
+  const ntGuestEmail= document.getElementById('nt-guest-email');
+  const ntGuestDni  = document.getElementById('nt-guest-dni');
+
+  let selectedSlotLabel = null;
+
+  function openPanel() {
+    agendaMain.classList.add('d-none');
+    ntPanel.classList.remove('d-none');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  function closePanel() {
+    ntPanel.classList.add('d-none');
+    agendaMain.classList.remove('d-none');
+  }
+
+  btnOpen?.addEventListener('click', openPanel);
+  btnOpenQuick?.addEventListener('click', openPanel);
+  btnOpenEmpty?.addEventListener('click', openPanel);
+  btnClose?.addEventListener('click', closePanel);
+
+  // Filtrar profesionales por servicio seleccionado
+  function filterEmployees() {
+    const svcId = parseInt(ntService.value);
+    const opts = ntEmployee.querySelectorAll('.nt-emp-opt');
+    ntEmployee.value = '';
+    opts.forEach(opt => {
+      const services = JSON.parse(opt.dataset.services || '[]');
+      opt.style.display = services.includes(svcId) ? '' : 'none';
+    });
+    if (svcId) {
+      ntEmployee.querySelector('option[value=""]').textContent = 'Elegir profesional…';
+    } else {
+      ntEmployee.querySelector('option[value=""]').textContent = 'Primero elegí una prestación';
+    }
+    clearSlots();
+  }
+
+  function clearSlots() {
+    ntSlotsGrid.innerHTML = '';
+    ntSlotsState.textContent = 'Completá prestación, profesional y fecha para ver los horarios.';
+    ntStartDt.value = '';
+    selectedSlotLabel = null;
+    hideConfirm();
+  }
+
+  function hideConfirm() {
+    ntConfirmBar.style.display = 'none';
+    ntConfirmSum.textContent = '';
+  }
+
+  function showConfirm() {
+    const emp = ntEmployee.options[ntEmployee.selectedIndex]?.text || '';
+    const svc = ntService.options[ntService.selectedIndex]?.text || '';
+    const date = ntDate.value.split('-').reverse().join('/');
+    ntConfirmSum.textContent =
+      `✓ ${svc} con ${emp} el ${date} a las ${selectedSlotLabel}`;
+    ntConfirmBar.style.display = 'flex';
+    ntConfirmBar.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  async function loadSlots() {
+    const svcId = ntService.value;
+    const empId = ntEmployee.value;
+    const day   = ntDate.value;
+    if (!svcId || !empId || !day) return;
+
+    ntSlotsState.textContent = 'Cargando horarios disponibles…';
+    ntSlotsGrid.innerHTML = '';
+    ntStartDt.value = '';
+    selectedSlotLabel = null;
+    hideConfirm();
+
+    const ignoreBlocks = document.getElementById('nt-ignore-blocks')?.checked ? '1' : '0';
+    const url = `${window.TURNEX_ADMIN_SLOTS_URL}?service_id=${svcId}&employee_id=${empId}&day=${day}&ignore_blocks=${ignoreBlocks}`;
+    try {
+      const res = await fetch(url);
+      const slots = await res.json();
+
+      if (!slots.length) {
+        ntSlotsState.textContent = 'No hay horarios disponibles para esa combinación.';
+        return;
+      }
+
+      ntSlotsState.textContent = `${slots.length} horario${slots.length !== 1 ? 's' : ''} disponible${slots.length !== 1 ? 's' : ''}:`;
+      slots.forEach(slot => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'nt-slot-btn';
+        btn.textContent = slot.label;
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.nt-slot-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          ntStartDt.value = slot.value;
+          selectedSlotLabel = slot.label;
+          showConfirm();
+        });
+        ntSlotsGrid.appendChild(btn);
+      });
+    } catch (e) {
+      ntSlotsState.textContent = 'Error al cargar horarios. Intentá de nuevo.';
+    }
+  }
+
+  ntService?.addEventListener('change', filterEmployees);
+  ntEmployee?.addEventListener('change', loadSlots);
+  ntDate?.addEventListener('change', loadSlots);
+  document.getElementById('nt-ignore-blocks')?.addEventListener('change', loadSlots);
+
+  // Cliente existente: búsqueda en el servidor mientras se escribe
+  const ntCustSearch = document.getElementById('nt-customer-search');
+  const ntCustResults = document.getElementById('nt-customer-results');
+  const ntCustChosen = document.getElementById('nt-customer-chosen');
+  const ntCustChosenName = document.getElementById('nt-customer-chosen-name');
+  let ntCustTimer = null, ntCustSeq = 0;
+
+  function chooseCustomer(c) {
+    ntCustomer.value = c ? c.id : '';
+    ntCustResults.classList.add('d-none');
+    ntCustResults.replaceChildren();
+    if (!c) { ntCustChosen.classList.add('d-none'); return; }
+    ntCustSearch.value = '';
+    ntCustChosenName.textContent = c.name;
+    ntCustChosen.classList.remove('d-none');
+    if (c.name)  ntGuestName.value  = c.name;
+    if (c.phone) ntGuestPhone.value = c.phone;
+    if (c.email) ntGuestEmail.value = c.email;
+    if (c.dni)   ntGuestDni.value   = c.dni;
+  }
+
+  async function searchCustomers() {
+    const q = ntCustSearch.value.trim();
+    const seq = ++ntCustSeq;
+    if (q.length < 2) { ntCustResults.classList.add('d-none'); ntCustResults.replaceChildren(); return; }
+    let items = [];
+    try {
+      const r = await fetch(ntCustSearch.dataset.url + '?q=' + encodeURIComponent(q), { credentials: 'same-origin' });
+      if (r.ok) items = await r.json();
+    } catch (e) { items = []; }
+    if (seq !== ntCustSeq) return;  // llegó una respuesta vieja
+    ntCustResults.replaceChildren();
+    if (!items.length) {
+      const empty = document.createElement('div');
+      empty.className = 'list-group-item small text-secondary';
+      empty.textContent = 'Sin resultados. Cargá los datos abajo para un cliente nuevo.';
+      ntCustResults.appendChild(empty);
+    }
+    items.forEach(c => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'list-group-item list-group-item-action small';
+      b.textContent = [c.name, c.email, c.phone].filter(Boolean).join(' · ');
+      b.addEventListener('click', () => chooseCustomer(c));
+      ntCustResults.appendChild(b);
+    });
+    ntCustResults.classList.remove('d-none');
+  }
+
+  ntCustSearch?.addEventListener('input', () => {
+    clearTimeout(ntCustTimer);
+    ntCustTimer = setTimeout(searchCustomers, 250);
+  });
+  document.getElementById('nt-customer-clear')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    chooseCustomer(null);
+  });
+})();
+
+// ── Panel de detalle del turno (agenda v2) ──
+(function () {
+  const detail = document.getElementById('ag2-detail');
+  const overlay = document.getElementById('ag2-detail-overlay');
+  if (!detail || !overlay) return;
+  const closeBtn = document.getElementById('ag2-detail-close');
+  const slug = {{ company.slug|tojson }};
+
+  const statusClsMap = { BOOKED: 'is-booked', DONE: 'is-done', NO_SHOW: 'is-noshow', CANCELED: 'is-canceled' };
+
+  function openDetail(row) {
+    const d = row.dataset;
+    document.getElementById('ag2d-name').textContent = d.apClient || '—';
+    document.getElementById('ag2d-phone').textContent = d.apPhone || 'Sin teléfono';
+    document.getElementById('ag2d-avatar').textContent = (d.apClient || '--').substring(0, 2).toUpperCase();
+    document.getElementById('ag2d-time').textContent = d.apTime || '—';
+    document.getElementById('ag2d-service').textContent = d.apService || '—';
+    document.getElementById('ag2d-prof').textContent = d.apProf || '—';
+    const badge = document.getElementById('ag2d-status');
+    badge.textContent = d.apStatusLabel || d.apStatus;
+    badge.className = 'ag2-badge ' + (statusClsMap[d.apStatus] || '');
+
+    // Apuntar los formularios de acción a este turno
+    const action = '/admin/' + slug + '/appointments/' + d.apId + '/status';
+    const logLink = document.getElementById('ag2d-log');
+    if (logLink) logLink.href = '/admin/' + slug + '/appointments/' + d.apId + '/log';
+    ['ag2d-form-done', 'ag2d-form-noshow', 'ag2d-form-cancel'].forEach(id => {
+      document.getElementById(id).action = action;
+    });
+
+    // Ocultar acciones que no aplican según el estado actual
+    const isFinal = (d.apStatus === 'CANCELED' || d.apStatus === 'DONE' || d.apStatus === 'NO_SHOW');
+    document.querySelector('.ag2-detail-actions').style.display = isFinal ? 'none' : 'flex';
+    setupMove(d);
+
+    detail.classList.add('is-open');
+    overlay.classList.add('is-open');
+  }
+
+  function closeDetail() {
+    detail.classList.remove('is-open');
+    overlay.classList.remove('is-open');
+  }
+
+  // ── Reprogramar / cambiar profesional ──
+  const moveToggle = document.getElementById('ag2d-move-toggle');
+  const moveForm = document.getElementById('ag2d-move');
+  const moveEmp = document.getElementById('ag2d-move-employee');
+  const moveDate = document.getElementById('ag2d-move-date');
+  const moveForce = document.getElementById('ag2d-move-force');
+  const moveSlots = document.getElementById('ag2d-move-slots');
+  const moveState = document.getElementById('ag2d-move-state');
+  const moveStart = document.getElementById('ag2d-move-start');
+  const moveSubmit = document.getElementById('ag2d-move-submit');
+  let moving = null, moveSeq = 0;
+
+  function setupMove(d) {
+    if (!moveForm) return;
+    moving = d;
+    moveForm.classList.add('d-none');
+    moveForm.action = '/admin/' + slug + '/appointments/' + d.apId + '/reschedule';
+    document.getElementById('ag2d-move-service').value = d.apServiceId;
+    moveEmp.replaceChildren();
+    const pros = (window.TURNEX_EMPLOYEES_BY_SERVICE || {})[d.apServiceId] || [];
+    pros.forEach(p => {
+      const o = document.createElement('option');
+      o.value = p.id; o.textContent = p.name;
+      if (String(p.id) === String(d.apEmployeeId)) o.selected = true;
+      moveEmp.appendChild(o);
+    });
+    moveDate.value = d.apDate;
+    moveForce.checked = false;
+    resetSlots('Elegí profesional y día.');
+  }
+
+  function resetSlots(msg) {
+    moveSlots.replaceChildren();
+    moveStart.value = '';
+    moveSubmit.disabled = true;
+    moveState.textContent = msg;
+  }
+
+  async function loadMoveSlots() {
+    if (!moving || !moveEmp.value || !moveDate.value) return resetSlots('Elegí profesional y día.');
+    const seq = ++moveSeq;
+    resetSlots('Buscando horarios…');
+    const params = new URLSearchParams({ service_id: moving.apServiceId, employee_id: moveEmp.value,
+      day: moveDate.value, exclude_appointment_id: moving.apId });
+    if (moveForce.checked) params.set('ignore_blocks', '1');
+    let slots = [];
+    try {
+      const r = await fetch(window.TURNEX_ADMIN_SLOTS_URL + '?' + params, { credentials: 'same-origin' });
+      if (r.ok) slots = await r.json();
+    } catch (e) { slots = []; }
+    if (seq !== moveSeq) return;
+    if (!slots.length) return resetSlots('No hay horarios libres ese día.');
+    moveState.textContent = 'Elegí el nuevo horario:';
+    slots.forEach(s => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      const current = s.value === moving.apStart && String(moveEmp.value) === String(moving.apEmployeeId);
+      b.className = 'btn btn-sm ' + (current ? 'btn-outline-secondary' : 'btn-outline-primary');
+      b.textContent = s.label + (current ? ' (actual)' : '');
+      b.addEventListener('click', () => {
+        moveSlots.querySelectorAll('button').forEach(x => x.classList.remove('active'));
+        b.classList.add('active');
+        moveStart.value = s.value;
+        moveSubmit.disabled = current;
+      });
+      moveSlots.appendChild(b);
+    });
+  }
+
+  moveToggle?.addEventListener('click', () => {
+    moveForm.classList.toggle('d-none');
+    if (!moveForm.classList.contains('d-none')) loadMoveSlots();
+  });
+  moveEmp?.addEventListener('change', loadMoveSlots);
+  moveDate?.addEventListener('change', loadMoveSlots);
+  moveForce?.addEventListener('change', loadMoveSlots);
+
+  document.querySelectorAll('.ag3-row').forEach(row => {
+    row.addEventListener('click', () => openDetail(row));
+  });
+  closeBtn.addEventListener('click', closeDetail);
+  overlay.addEventListener('click', closeDetail);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDetail(); });
+})();
+
+// ── Paginación de la agenda (10 por página) ──
+(function () {
+  const PER_PAGE = 10;
+  const pag = document.getElementById('ag3-pagination');
+  const table = document.querySelector('.ag3-table');
+  if (!pag || !table) return;
+
+  let currentPage = 1;
+  let pastShown = false;
+
+  function paginableRows() {
+    // Próximas siempre entran; las pasadas solo si el usuario las desplegó
+    return Array.from(table.querySelectorAll('tbody .ag3-row')).filter(r => {
+      if (r.classList.contains('ag3-row--past')) return pastShown;
+      return true;
+    });
+  }
+
+  function render() {
+    // Las filas pasadas: visibles solo si están desplegadas
+    table.querySelectorAll('.ag3-row--past').forEach(r => {
+      r.classList.toggle('d-none', !pastShown);
+    });
+
+    const rows = paginableRows();
+    const totalPages = Math.max(1, Math.ceil(rows.length / PER_PAGE));
+    if (currentPage > totalPages) currentPage = totalPages;
+
+    // Ocultar todas las paginables y mostrar solo las de la página actual
+    rows.forEach((r, i) => {
+      const page = Math.floor(i / PER_PAGE) + 1;
+      r.style.display = (page === currentPage) ? '' : 'none';
+    });
+
+    if (totalPages <= 1) { pag.innerHTML = ''; return; }
+    let html = '<button class="ag3-page-btn" data-page="prev" ' + (currentPage === 1 ? 'disabled' : '') + '>‹</button>';
+    for (let p = 1; p <= totalPages; p++) {
+      html += '<button class="ag3-page-btn ' + (p === currentPage ? 'is-active' : '') + '" data-page="' + p + '">' + p + '</button>';
+    }
+    html += '<button class="ag3-page-btn" data-page="next" ' + (currentPage === totalPages ? 'disabled' : '') + '>›</button>';
+    pag.innerHTML = html;
+    pag.querySelectorAll('.ag3-page-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const val = btn.dataset.page;
+        if (val === 'prev' && currentPage > 1) currentPage--;
+        else if (val === 'next' && currentPage < totalPages) currentPage++;
+        else if (val !== 'prev' && val !== 'next') currentPage = parseInt(val, 10);
+        render();
+        table.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    });
+  }
+
+  // Botón "turnos anteriores": al desplegarlos, entran en la paginación
+  const pastToggleRow = document.getElementById('ag3-past-toggle');
+  if (pastToggleRow) {
+    const btn = pastToggleRow.querySelector('.ag3-past-toggle-btn');
+    btn.addEventListener('click', function () {
+      pastShown = !pastShown;
+      btn.classList.toggle('is-open', pastShown);
+      currentPage = 1;
+      render();
+    });
+  }
+
+  render();
+})();
+// ── Toasts: gestionados por base.html ──
+</script>

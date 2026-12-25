@@ -138,14 +138,31 @@ def _send_updates(conn) -> str:
     return 'all' if getattr(conn, 'notify_staff', False) else 'none'
 
 
+def _connected(appointment) -> bool:
+    company = appointment.company
+    conn = company.google_calendar if company else None
+    return bool(company_has_google_plan(company) and conn and conn.enabled and conn.refresh_token)
+
+
 def ensure_google_event_for_appointment(appointment: Appointment) -> None:
     """Crea o actualiza el evento en Google Calendar. Nunca rompe el flujo:
-    el turno ya está guardado; si Google falla, queda registrado en el log."""
+    el turno ya está guardado; si Google falla, queda registrado en el log.
+    Con la cola de Redis activada lo hace el worker (con reintentos)."""
+    if not appointment.id or not _connected(appointment) or appointment.status != "BOOKED":
+        return
+    from ..tasks import enqueue, google_event_job
+    if enqueue(google_event_job, 'ensure', appointment.id):
+        return
     _safely(_ensure_google_event, appointment, "crear/actualizar")
 
 
 def delete_google_event_for_appointment(appointment: Appointment) -> None:
     """Borra el evento de Google Calendar. Nunca rompe el flujo (ver arriba)."""
+    if not appointment.id or not _connected(appointment) or not appointment.google_event_id:
+        return
+    from ..tasks import enqueue, google_event_job
+    if enqueue(google_event_job, 'delete', appointment.id):
+        return
     _safely(_delete_google_event, appointment, "borrar")
 
 

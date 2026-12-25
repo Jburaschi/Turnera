@@ -101,14 +101,19 @@ class _TimeoutConnection(Connection):
         return host
 
 
-def _deliver(app, subject: str, recipients: list[str], body: str) -> None:
+def deliver_or_raise(app, subject: str, recipients: list[str], body: str) -> None:
+    """Manda el mail; si falla, levanta la excepción (la cola lo reintenta)."""
     with app.app_context():
-        try:
-            msg = Message(subject=subject, recipients=recipients, body=body)
-            with _TimeoutConnection(app.extensions['mail']) as conn:
-                conn.send(msg)
-        except Exception:
-            app.logger.exception('Error al enviar email a %s (%s)', recipients, subject)
+        msg = Message(subject=subject, recipients=recipients, body=body)
+        with _TimeoutConnection(app.extensions['mail']) as conn:
+            conn.send(msg)
+
+
+def _deliver(app, subject: str, recipients: list[str], body: str) -> None:
+    try:
+        deliver_or_raise(app, subject, recipients, body)
+    except Exception:
+        app.logger.exception('Error al enviar email a %s (%s)', recipients, subject)
 
 
 def _send(subject: str, recipients: list[str], body: str) -> None:
@@ -125,6 +130,11 @@ def _send(subject: str, recipients: list[str], body: str) -> None:
     if app.config.get('MAIL_SEND_SYNC'):
         # Para tests o scripts: mandar en el momento.
         _deliver(app, subject, recipients, body)
+        return
+    # Con la cola de Redis activada lo manda el worker (con reintentos);
+    # si no, un hilo de este mismo proceso.
+    from ..tasks import deliver_email_job, enqueue
+    if enqueue(deliver_email_job, subject, recipients, body):
         return
     try:
         _mail_pool.submit(_deliver, app, subject, recipients, body)

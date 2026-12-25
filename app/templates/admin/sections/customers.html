@@ -1,0 +1,170 @@
+{# Sección del panel: se incluye desde admin_dashboard.html #}
+{% import '_icons.html' as ic %}
+{% import '_address_fields.html' as addr %}
+{% import '_plan_lock.html' as pl %}
+      {% set avatar_colors = ['#7c3aed','#3654f0','#dc2626','#16a34a','#c98a1e','#0891b2'] %}
+      <div class="admin-page-header">
+        <div class="d-flex align-items-center gap-3">
+          <span class="admin-section-icon">{{ ic.icon('users', 22) }}</span>
+          <div>
+            <h1 class="admin-page-title">Clientes</h1>
+            <p class="admin-page-sub">Gestioná tu base de clientes.</p>
+          </div>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="collapse" data-bs-target="#new-customer-form">
+          {{ ic.icon('plus', 15) }} Nuevo cliente
+        </button>
+      </div>
+
+      <form method="get" class="admin-search-bar mb-3">
+        <input type="hidden" name="section" value="customers">
+        <span class="admin-search-icon">{{ ic.icon('users', 15) }}</span>
+        <input type="text" name="q" class="form-control" value="{{ customers_search }}" placeholder="Buscar cliente por nombre, email o teléfono...">
+        {% if customers_search %}<a href="{{ url_for('admin.dashboard', slug=company.slug, section='customers') }}" class="btn btn-outline-secondary btn-sm">×</a>{% endif %}
+        <button class="btn btn-outline-secondary btn-sm" type="submit">Buscar</button>
+      </form>
+
+      <div class="admin-stats-grid mb-3">
+        <div class="admin-stat-card-v2">
+          <span class="admin-stat-icon-v2 admin-stat-icon-v2--blue">{{ ic.icon('users', 18) }}</span>
+          <div class="admin-stat-body-v2">
+            <span class="admin-stat-label-v2">Total clientes</span>
+            <div class="admin-stat-value-v2">{{ customers_all_total }}</div>
+          </div>
+        </div>
+        <div class="admin-stat-card-v2">
+          <span class="admin-stat-icon-v2 admin-stat-icon-v2--purple">{{ ic.icon('user-plus', 18) }}</span>
+          <div class="admin-stat-body-v2">
+            <span class="admin-stat-label-v2">Nuevos este mes</span>
+            <div class="admin-stat-value-v2">{{ customers_new_month }}</div>
+            {% if customers_new_month_delta is not none %}
+            <span class="admin-stat-delta {{ 'admin-stat-delta--up' if customers_new_month_delta >= 0 else 'admin-stat-delta--down' }}">{{ '+' if customers_new_month_delta >= 0 }}{{ customers_new_month_delta }}% vs mes pasado</span>
+            {% endif %}
+          </div>
+        </div>
+        <div class="admin-stat-card-v2">
+          <span class="admin-stat-icon-v2 admin-stat-icon-v2--green">{{ ic.icon('calendar-check', 18) }}</span>
+          <div class="admin-stat-body-v2">
+            <span class="admin-stat-label-v2">Con turnos (30 días)</span>
+            <div class="admin-stat-value-v2">{{ customers_with_appts_30d }}</div>
+            <span class="admin-stat-sub">{{ with_appts_pct }}% del total</span>
+          </div>
+        </div>
+        <div class="admin-stat-card-v2">
+          <span class="admin-stat-icon-v2 admin-stat-icon-v2--amber">{{ ic.icon('clock', 18) }}</span>
+          <div class="admin-stat-body-v2">
+            <span class="admin-stat-label-v2">Sin turnos (30 días)</span>
+            <div class="admin-stat-value-v2">{{ customers_without_appts_30d }}</div>
+            <span class="admin-stat-sub">{{ without_appts_pct }}% del total</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="admin-card collapse mb-3" id="new-customer-form">
+        <div class="admin-card-header"><h2 class="admin-card-title">Nuevo cliente</h2></div>
+        <div class="admin-card-body">
+          <form method="post" action="{{ url_for('admin.create_customer', slug=company.slug) }}" class="row g-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="col-md-6"><label class="form-label">Nombre</label><input class="form-control" name="full_name" required></div>
+            <div class="col-md-6"><label class="form-label">Email</label><input class="form-control" name="email" required></div>
+            <div class="col-md-4"><label class="form-label">Teléfono</label><input class="form-control" name="phone"></div>
+            <div class="col-md-4"><label class="form-label">DNI</label><input class="form-control" name="dni"></div>
+            <div class="col-md-4"><label class="form-label">Contraseña inicial <span class="text-secondary fw-normal small">(opcional)</span></label><div class="pwd-toggle-wrap"><input class="form-control" name="password" type="password"><button type="button" class="pwd-toggle-btn" aria-label="Mostrar contraseña"><span class="pwd-icon-eye">{{ ic.icon('eye', 16) }}</span><span class="pwd-icon-eye-off d-none">{{ ic.icon('eye-off', 16) }}</span></button></div></div>
+            <div class="col-md-6"><label class="form-label">Etiquetas</label><input class="form-control" name="tags" placeholder="VIP, alergias..."></div>
+            <div class="col-md-6"><label class="form-label">Notas internas</label><input class="form-control" name="notes"></div>
+            <div class="col-12"><button class="btn btn-primary">Crear cliente</button></div>
+          </form>
+        </div>
+      </div>
+
+      <div class="admin-card">
+        <div class="admin-table-wrap">
+          <table class="admin-table m-cards m-customers">
+            <thead>
+              <tr><th>Cliente</th><th>Contacto</th><th>Último turno</th><th>Turnos</th><th style="text-align:right;">Acciones</th></tr>
+            </thead>
+            <tbody>
+              {% for customer in customers %}
+              {% set last_ap = (customer.appointments|sort(attribute='start_dt')|list)[-1] if customer.appointments else none %}
+              <tr>
+                <td>
+                  <div class="admin-table-person">
+                    <span class="admin-table-avatar" style="background:{{ avatar_colors[loop.index0 % avatar_colors|length] }}">{{ customer.full_name[0]|upper }}</span>
+                    <div>
+                      <div class="fw-semibold">{{ customer.full_name }}</div>
+                      {% if customer.needs_password_setup|default(false) %}<span class="entity-badge" style="background:#fef9c3;color:#92400e;">Primer acceso</span>{% endif %}
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <div>{{ customer.email }}</div>
+                  {% if customer.phone %}<div class="text-muted text-sm">{{ customer.phone }}</div>{% endif %}
+                </td>
+                <td>
+                  {% if last_ap %}
+                  <div>{{ last_ap.start_dt.strftime('%d/%m/%Y') }}</div>
+                  <div class="text-muted text-sm">{{ last_ap.service.name if last_ap.service else '—' }}</div>
+                  {% else %}<span class="text-muted">—</span>{% endif %}
+                </td>
+                <td>
+                  <div class="fw-semibold">{{ customer.appointments|length }}</div>
+                  {% if customer.appointments %}<a href="#" class="text-sm" data-bs-toggle="collapse" data-bs-target="#hist_{{ customer.id }}">Ver historial</a>{% endif %}
+                </td>
+                <td style="text-align:right;">
+                  <button class="admin-icon-btn" type="button" data-bs-toggle="collapse" data-bs-target="#customer_{{ customer.id }}" title="Editar">{{ ic.icon('grip', 15) }}</button>
+                </td>
+              </tr>
+              {% if customer.appointments %}
+              <tr class="collapse" id="hist_{{ customer.id }}"><td colspan="5">
+                <div class="admin-card-body--compact" style="background:var(--c-bg);border-radius:8px;">
+                  {% for ap in customer.appointments|sort(attribute='start_dt', reverse=true) %}
+                  <div class="upcoming-item">
+                    <div class="upcoming-time"><div>{{ ap.start_dt.strftime('%d/%m/%y') }}</div><div style="font-size:.85em;opacity:.7">{{ ap.start_dt.strftime('%H:%M') }}</div></div>
+                    <div class="upcoming-info"><div class="upcoming-name">{{ ap.service.name if ap.service else '—' }}</div><div class="upcoming-meta">{{ ap.employee.name if ap.employee else '—' }} · {{ ap.status }}</div></div>
+                  </div>
+                  {% endfor %}
+                </div>
+              </td></tr>
+              {% endif %}
+              <tr class="collapse" id="customer_{{ customer.id }}"><td colspan="5">
+                <div class="expand-panel">
+                  <form method="post" action="{{ url_for('admin.update_customer', slug=company.slug, customer_id=customer.id) }}" class="row g-3">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="col-md-6"><label class="form-label">Nombre</label><input class="form-control" name="full_name" value="{{ customer.full_name }}"></div>
+                    <div class="col-md-6"><label class="form-label">Email</label><input class="form-control" name="email" value="{{ customer.email }}"></div>
+                    <div class="col-md-4"><label class="form-label">Teléfono</label><input class="form-control" name="phone" value="{{ customer.phone or '' }}"></div>
+                    <div class="col-md-4"><label class="form-label">DNI</label><input class="form-control" name="dni" value="{{ customer.dni or '' }}"></div>
+                    <div class="col-md-4"><label class="form-label">Nueva contraseña <span class="text-secondary fw-normal small">— dejar en blanco para no cambiarla</span></label><div class="pwd-toggle-wrap"><input class="form-control" type="password" name="password" placeholder="Solo si querés cambiarla"><button type="button" class="pwd-toggle-btn" aria-label="Mostrar contraseña"><span class="pwd-icon-eye">{{ ic.icon('eye', 16) }}</span><span class="pwd-icon-eye-off d-none">{{ ic.icon('eye-off', 16) }}</span></button></div></div>
+                    <div class="col-md-6"><label class="form-label">Etiquetas</label><input class="form-control" name="tags" value="{{ customer.tags or '' }}"></div>
+                    <div class="col-md-6"><label class="form-label">Notas</label><input class="form-control" name="notes" value="{{ customer.notes or '' }}"></div>
+                    <div class="col-12"><button class="btn btn-primary btn-sm">Guardar cliente</button></div>
+                  </form>
+                </div>
+              </td></tr>
+              {% else %}
+              <tr><td colspan="5" class="p-4 text-center text-secondary small">
+                {% if customers_search %}No encontramos clientes para "{{ customers_search }}".{% else %}Todavía no hay clientes registrados.{% endif %}
+              </td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% if customers_pages > 1 %}
+        <div class="admin-pagination">
+          <span class="text-muted text-sm">Mostrando {{ customers|length }} de {{ customers_total }} clientes</span>
+          <div class="admin-pagination-btns">
+            <a class="btn btn-outline-secondary btn-sm {{ 'disabled' if customers_page <= 1 }}" href="{{ url_for('admin.dashboard', slug=company.slug, section='customers', customers_page=customers_page-1, q=customers_search) }}">‹</a>
+            {% for p in range(1, customers_pages+1) %}
+              {% if p == customers_page %}<span class="admin-pagination-current">{{ p }}</span>
+              {% elif p == 1 or p == customers_pages or (p >= customers_page-1 and p <= customers_page+1) %}
+                <a href="{{ url_for('admin.dashboard', slug=company.slug, section='customers', customers_page=p, q=customers_search) }}">{{ p }}</a>
+              {% elif p == 2 or p == customers_pages-1 %}<span class="text-muted">…</span>
+              {% endif %}
+            {% endfor %}
+            <a class="btn btn-outline-secondary btn-sm {{ 'disabled' if customers_page >= customers_pages }}" href="{{ url_for('admin.dashboard', slug=company.slug, section='customers', customers_page=customers_page+1, q=customers_search) }}">›</a>
+          </div>
+        </div>
+        {% endif %}
+      </div>
+
+    <!-- ════ PROFESSIONALS ═══════════════════════════════ -->

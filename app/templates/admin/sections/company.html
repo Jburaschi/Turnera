@@ -1,0 +1,141 @@
+{# Sección del panel: se incluye desde admin_dashboard.html #}
+{% import '_icons.html' as ic %}
+{% import '_address_fields.html' as addr %}
+{% import '_plan_lock.html' as pl %}
+      <div class="admin-page-header">
+        <div class="d-flex align-items-center gap-3">
+          <span class="admin-section-icon">{{ ic.icon('building', 22) }}</span>
+          <div>
+            <h1 class="admin-page-title">Perfil del negocio</h1>
+            <p class="admin-page-sub">Configurá la información pública de tu negocio.</p>
+          </div>
+        </div>
+      </div>
+      {% set brand_ok = plan_has(company, PF.branding) %}
+      <form method="post" action="{{ url_for('admin.update_company', slug=company.slug) }}" enctype="multipart/form-data" id="company-form" class="cpf">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="target_section" value="company">
+        <div class="cpf-grid">
+          <div class="cpf-col">
+            <!-- Información básica -->
+            <section class="admin-card pf-card">
+              <div class="pf-card-head">
+                <span class="pf-card-icon">{{ ic.icon('building', 18) }}</span>
+                <div><h2 class="pf-card-title">Información básica</h2><p class="pf-card-sub">Datos principales de tu negocio.</p></div>
+              </div>
+              <div class="cpf-row cpf-row--2">
+                <div class="pf-field"><label class="form-label" for="cpf-name">Nombre del negocio</label><input class="form-control" id="cpf-name" name="name" value="{{ company.name }}" maxlength="120" required data-preview="name"></div>
+                <div class="pf-field"><label class="form-label" for="cpf-cat">Categoría</label>
+                  <select class="form-select" id="cpf-cat" name="category" data-preview="category">
+                    <option value="">Elegí una categoría</option>
+                    {% for c in company_categories %}<option value="{{ c }}" {% if company.category == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
+                    {% if company.category and company.category not in company_categories %}<option value="{{ company.category }}" selected>{{ company.category }}</option>{% endif %}
+                  </select>
+                </div>
+              </div>
+              <div class="pf-field cpf-mt">
+                <label class="form-label" for="cpf-desc">Descripción</label>
+                <textarea class="form-control cpf-desc" id="cpf-desc" name="description" maxlength="300" rows="3" data-counter placeholder="Contá en pocas palabras qué hacés y qué te diferencia.">{{ company.description or '' }}</textarea>
+                <div class="pf-counter"><span data-counter-value>0</span> / 300</div>
+              </div>
+            </section>
+
+            <!-- Identidad visual -->
+            <section class="admin-card pf-card">
+              <div class="pf-card-head">
+                <span class="pf-card-icon">{{ ic.icon('image', 18) }}</span>
+                <div><h2 class="pf-card-title">Identidad visual</h2><p class="pf-card-sub">Tu logo y foto de portada se mostrarán en tu página pública.</p></div>
+              </div>
+              <div class="cpf-media">
+                <div class="cpf-media-box">
+                  <strong>Logo del negocio</strong>
+                  <small>JPG o PNG. Máx. 2 MB.</small>
+                  <div class="cpf-logo-row">
+                    <span class="cpf-logo" data-logo-frame>
+                      <img src="{{ company.logo_url or '' }}" alt="" data-logo-img {% if not company.logo_url %}hidden{% endif %}>
+                      <span data-logo-ph {% if company.logo_url %}hidden{% endif %}>{{ company.name[:2]|upper }}</span>
+                    </span>
+                    <div class="cpf-logo-actions">
+                      <label class="pf-btn-soft cpf-file">{{ ic.icon('image', 14) }} {{ 'Cambiar logo' if company.logo_url else 'Subir logo' }}
+                        <input type="file" name="logo" accept=".png,.jpg,.jpeg" hidden data-file-preview="logo"></label>
+                      <span class="cpf-file-name" data-file-name="logo"></span>
+                      {% if company.logo_url %}
+                      <label class="cpf-remove"><input type="checkbox" name="remove_logo" value="1"> {{ ic.icon('trash', 13) }} Quitar logo actual</label>
+                      {% endif %}
+                    </div>
+                  </div>
+                </div>
+                <div class="cpf-media-box {{ '' if brand_ok else 'plan-field-locked' }}">
+                  <strong>Foto de portada {% if not brand_ok %}{{ pl.lock(company, PF.branding) }}{% endif %}</strong>
+                  <small>Recomendado 1200 × 400 px. Máx. 2 MB.</small>
+                  <div class="cpf-cover" {% if company.cover_photo_url %}style="background-image:url('{{ company.cover_photo_url }}')"{% endif %} data-cover-frame>
+                    {% if not company.cover_photo_url %}<span data-cover-ph>{{ ic.icon('image', 22) }}<em>Sin portada: se usa un fondo con el color de tu marca.</em></span>{% endif %}
+                  </div>
+                  {% if brand_ok %}
+                  <div class="cpf-cover-actions">
+                    <label class="pf-btn-soft cpf-file">{{ ic.icon('image', 14) }} {{ 'Cambiar portada' if company.cover_photo_url else 'Subir portada' }}
+                      <input type="file" name="cover_photo" accept=".png,.jpg,.jpeg" hidden data-file-preview="cover"></label>
+                    {% if company.cover_photo_url %}<label class="cpf-remove"><input type="checkbox" name="remove_cover_photo" value="1"> {{ ic.icon('trash', 13) }} Quitar</label>{% endif %}
+                  </div>
+                  <span class="cpf-file-name" data-file-name="cover"></span>
+                  {% endif %}
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <div class="cpf-col">
+            <!-- Contacto y ubicación -->
+            <section class="admin-card pf-card">
+              <div class="pf-card-head">
+                <span class="pf-card-icon">{{ ic.icon('pin', 18) }}</span>
+                <div><h2 class="pf-card-title">Contacto y ubicación</h2><p class="pf-card-sub">Esta información ayudará a que tus clientes te encuentren.</p></div>
+              </div>
+              <div class="cpf-addr">{{ addr.fields(company) }}</div>
+              <div class="cpf-row cpf-row--2 cpf-mt">
+                <div class="pf-field"><label class="form-label" for="cpf-phone">Teléfono / WhatsApp</label><input class="form-control" id="cpf-phone" name="phone" value="{{ company.phone or '' }}" placeholder="11 5555-1234" inputmode="tel"></div>
+                <div class="pf-field"><label class="form-label" for="cpf-email">Email</label><input class="form-control" id="cpf-email" type="email" name="email" value="{{ company.email or '' }}" placeholder="hola@tunegocio.com"></div>
+              </div>
+              <div class="cpf-sep"></div>
+              <div class="pf-field {{ '' if brand_ok else 'plan-field-locked' }}">
+                <label class="form-label">Color principal <span class="text-secondary fw-normal small">— se usa en tu página pública</span>{% if not brand_ok %}{{ pl.lock(company, PF.branding) }}{% endif %}</label>
+                <div class="cpf-color">
+                  <input class="form-control form-control-color" type="color" name="brand_color" value="{{ company.brand_color|css_color }}" {{ '' if brand_ok else 'disabled' }} data-color-input>
+                  <span class="cpf-color-hex" data-color-hex>{{ (company.brand_color|css_color)|upper }}</span>
+                </div>
+              </div>
+              <div class="cpf-row cpf-row--2 cpf-mt">
+                <div class="pf-field {{ '' if brand_ok else 'plan-field-locked' }}"><label class="form-label">Instagram <span class="text-secondary fw-normal small">— opcional</span>{% if not brand_ok %}{{ pl.lock(company, PF.branding) }}{% endif %}</label><input class="form-control" name="instagram_url" value="{{ company.instagram_url or '' }}" placeholder="https://instagram.com/tu_negocio" {{ '' if brand_ok else 'disabled' }}></div>
+                <div class="pf-field {{ '' if brand_ok else 'plan-field-locked' }}"><label class="form-label">Facebook <span class="text-secondary fw-normal small">— opcional</span>{% if not brand_ok %}{{ pl.lock(company, PF.branding) }}{% endif %}</label><input class="form-control" name="facebook_url" value="{{ company.facebook_url or '' }}" placeholder="https://facebook.com/tu_negocio" {{ '' if brand_ok else 'disabled' }}></div>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <!-- Vista previa (se actualiza mientras escribís) -->
+        <section class="admin-card pf-card">
+          <div class="pf-card-head pf-card-head--action">
+            <span class="pf-card-icon">{{ ic.icon('eye', 18) }}</span>
+            <div><h2 class="pf-card-title">Vista previa</h2><p class="pf-card-sub">Así se verá tu negocio en la página pública.</p></div>
+            <a href="{{ url_for('public.company_page', slug=company.slug) }}" target="_blank" class="pf-btn-soft cpf-view-public">Ver página pública {{ ic.icon('external', 13) }}</a>
+          </div>
+          <div class="cpf-preview">
+            <span class="cpf-preview-logo">
+              <img src="{{ company.logo_url or '' }}" alt="" data-pv-logo {% if not company.logo_url %}hidden{% endif %}>
+              <span data-pv-logo-ph {% if company.logo_url %}hidden{% endif %}>{{ company.name[:2]|upper }}</span>
+            </span>
+            <div class="cpf-preview-body">
+              <strong data-pv="name">{{ company.name }}</strong>
+              <span data-pv="category">{{ company.category or 'Sin categoría' }}</span>
+              <span class="cpf-preview-addr" {% if not company.address %}hidden{% endif %}>{{ ic.icon('pin', 13) }} <span data-pv="address">{{ company.address_street }}{% if company.locality %} · {{ company.locality }}{% endif %}</span></span>
+            </div>
+          </div>
+        </section>
+      </form>
+
+      <div class="pf-actions">
+        <div class="pf-actions-inner"><button type="submit" form="company-form" class="btn btn-primary">Guardar cambios</button></div>
+      </div>
+      <script src="{{ url_for('static', filename='admin_company_form.js') }}"></script>
+
+    <!-- ════ PAYMENTS ══════════════════════════════════════ -->

@@ -147,6 +147,11 @@ class CompanyConfig(db.Model):
     show_address_public = db.Column(db.Boolean, default=True, nullable=False)
     show_phone_public = db.Column(db.Boolean, default=True, nullable=False)
     show_email_public = db.Column(db.Boolean, default=True, nullable=False)
+    # Ventana de reserva online (el panel puede cargar turnos fuera de ella):
+    # min_notice_minutes: anticipación mínima (0 = hasta el momento del turno).
+    # max_days_ahead: hasta cuántos días adelante se puede reservar (None = sin límite).
+    min_notice_minutes = db.Column(db.Integer, default=0, server_default='0', nullable=False)
+    max_days_ahead = db.Column(db.Integer, nullable=True)
 
     company = db.relationship('Company', back_populates='config')
 
@@ -291,13 +296,14 @@ class CompanyHours(db.Model):
 
 
 class UploadedImage(db.Model):
-    """Logos y fotos de servicios/profesionales, guardados como bytes en la propia
-    base de datos (en vez de en disco) para que sobrevivan a redeploys sin
-    depender de almacenamiento externo. Se sirven vía /media/<id>."""
+    """Logos y fotos de servicios/profesionales. Se sirven vía /media/<id>.
+    Los bytes están en la base (data) o, si hay bucket configurado, en un
+    almacenamiento S3/R2 (storage_key). Ver services/storage.py."""
     id = db.Column(db.Integer, primary_key=True)
     company_id = db.Column(db.Integer, db.ForeignKey('company.id'), nullable=False, index=True)
     mime_type = db.Column(db.String(50), nullable=False)
-    data = db.Column(db.LargeBinary, nullable=False)
+    data = db.Column(db.LargeBinary, nullable=True)
+    storage_key = db.Column(db.String(300), nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
 
 
@@ -497,3 +503,30 @@ class PlatformAuditLog(db.Model):
 
     platform_user = db.relationship('PlatformUser')
     company = db.relationship('Company')
+
+
+# ── Índices para consultas frecuentes ─────────────────────────────────────────
+# Con muchos negocios y turnos, estas búsquedas pasan de recorrer la tabla
+# entera a ir directo a las filas. db.create_all() los crea en bases nuevas;
+# en bases que ya existen los agrega ensure_performance_indexes() al arrancar.
+PERFORMANCE_INDEXES = [
+    # Agenda, resumen y métricas del panel: turnos de un negocio por fecha
+    db.Index('ix_appointment_company_start', Appointment.company_id, Appointment.start_dt),
+    # Disponibilidad: turnos de un profesional en un rango de fechas
+    db.Index('ix_appointment_employee_start', Appointment.employee_id, Appointment.start_dt),
+    # Historial de cada cliente
+    db.Index('ix_appointment_customer', Appointment.customer_id),
+    # Sección Pagos
+    db.Index('ix_appointment_company_payment', Appointment.company_id, Appointment.payment_status),
+    # Lista de clientes ordenada por nombre
+    db.Index('ix_customer_company_name', Customer.company_id, Customer.full_name),
+    db.Index('ix_customer_company_created', Customer.company_id, Customer.created_at),
+    db.Index('ix_employee_company', Employee.company_id),
+    db.Index('ix_service_company', Service.company_id),
+    db.Index('ix_employee_schedule_employee', EmployeeSchedule.employee_id),
+    db.Index('ix_blocked_period_company_start', BlockedPeriod.company_id, BlockedPeriod.start_dt),
+    db.Index('ix_slot_hold_employee_expires', SlotHold.employee_id, SlotHold.expires_at),
+    # Login del panel sin link de negocio (busca el email en todos los negocios)
+    db.Index('ix_admin_user_email', AdminUser.email),
+    db.Index('ix_subscription_payment_company', SubscriptionPayment.company_id),
+]

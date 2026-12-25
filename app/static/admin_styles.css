@@ -484,6 +484,10 @@
 .ag2-detail-actions { padding: 1.2rem 1.4rem; border-top: 1px solid #f1f1f3; display: flex; flex-direction: column; gap: .6rem; }
 .ag2-act { width: 100%; border: 0; border-radius: 10px; padding: .8rem; font-weight: 700; font-size: .9rem; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: .5rem; }
 .ag2-act--done { background: #16a34a; color: #fff; }
+.ag2-act--done:disabled { opacity: .5; cursor: not-allowed; }
+.ag2-act--move { background: #eef2ff; color: #3654f0; }
+.ag2-act--move:hover { background: #e0e7ff; }
+.ag2-move { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: .75rem; }
 .ag2-act--done:hover { background: #128a3e; }
 .ag2-act--noshow { background: #fef4e6; color: #d97706; }
 .ag2-act--noshow:hover { background: #fce8ce; }

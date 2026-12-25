@@ -11,7 +11,8 @@ def token(c, url='/pepito/customer/login'):
     return re.search(r'name="csrf_token" value="([^"]+)"', c.get(url).get_data(as_text=True)).group(1)
 def next_slot(hour, days=10):
     d=date.today()+timedelta(days=days)
-    while d.weekday()>4: d+=timedelta(days=1)
+    from app.services.holidays_ar import holiday_name
+    while d.weekday()>4 or holiday_name(d): d+=timedelta(days=1)
     return datetime.combine(d, datetime.min.time()).replace(hour=hour).isoformat()
 
 print('— 10) Google Calendar caído')

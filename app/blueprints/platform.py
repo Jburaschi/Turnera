@@ -4,6 +4,7 @@ from functools import wraps
 from flask import Blueprint, current_app, render_template, request, redirect, session, url_for, flash, abort
 from flask_login import current_user, login_user, logout_user
 from sqlalchemy import func, or_
+from sqlalchemy.orm import selectinload
 from ..extensions import db
 from ..models import (Company, CompanyConfig, AdminUser, Appointment, Customer, Employee,
                       PlanRequest, PlatformAuditLog, PlatformUser, Service, SubscriptionPayment)
@@ -129,9 +130,12 @@ def _usage_by_company():
 @platform_required
 def dashboard():
     now = datetime.utcnow()
-    companies = Company.query.order_by(Company.created_at.desc()).all()
+    # Los usuarios de cada empresa se traen juntos (antes, una consulta por empresa).
+    companies = (Company.query.options(selectinload(Company.admins))
+                 .order_by(Company.created_at.desc()).all())
     active_companies = [company for company in companies if company.active]
-    paid_total = float(sum(payment.amount for payment in SubscriptionPayment.query.filter_by(status='PAID').all()) or 0)
+    paid_total = float(db.session.query(func.coalesce(func.sum(SubscriptionPayment.amount), 0))
+                       .filter(SubscriptionPayment.status == 'PAID').scalar() or 0)
     stats = {
         'companies': len(companies),
         'active_companies': len(active_companies),
@@ -151,6 +155,10 @@ def dashboard():
             texts = [c.name, c.slug, c.email or '', c.phone or '', owner.email if owner else '']
             return any(q in (t or '').lower() for t in texts)
         shown = [c for c in shown if hit(c)]
+    # La lista se muestra de a PAGE empresas (cada una lleva su formulario de edición).
+    total_shown = len(shown)
+    page = max(1, request.args.get('page', 1, type=int))
+    shown = shown[(page - 1) * PAGE: page * PAGE]
 
     plan_requests = PlanRequest.query.filter_by(status='PENDING').order_by(PlanRequest.created_at.asc()).all()
     return render_template('platform_dashboard.html', companies=shown, all_count=len(companies),
@@ -158,7 +166,8 @@ def dashboard():
                            usage=_usage_by_company(), q=q, flt=flt, filters=COMPANY_FILTERS,
                            filter_counts=filter_counts, plan_codes=PLAN_CODES,
                            plan_statuses=PLAN_STATUSES, trial_days=TRIAL_DAYS,
-                           company_owner=company_owner, trial_state=_trial_state)
+                           company_owner=company_owner, trial_state=_trial_state,
+                           page=page, pages=_pages(total_shown))
 
 
 @platform_bp.route('/companies', methods=['POST'])

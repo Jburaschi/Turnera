@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Base local y datos de la instancia
+instance/
+*.db
+*.sqlite3
+
+# Variables de entorno
+.env
+.env.*
+
+# Sistema / editores
+.DS_Store
+.vscode/
+.idea/

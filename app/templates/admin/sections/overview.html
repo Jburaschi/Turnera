@@ -1,0 +1,261 @@
+{# Sección del panel: se incluye desde admin_dashboard.html #}
+{% import '_icons.html' as ic %}
+{% import '_address_fields.html' as addr %}
+{% import '_plan_lock.html' as pl %}
+      {% set first_name = (current_user.name.split()[0] if current_user.name else 'Administrador') %}
+      <div class="admin-page-header">
+        <div>
+          <h1 class="admin-page-title">¡Hola, {{ first_name }}!</h1>
+          <p class="admin-page-sub">Acá tenés un resumen de tu negocio.</p>
+        </div>
+        <a href="{{ url_for('admin.dashboard', slug=company.slug, section='agenda') }}" class="btn btn-dark btn-sm">Ver agenda →</a>
+      </div>
+
+      <div class="admin-stats-grid">
+        <div class="admin-stat-card-v2">
+          <span class="admin-stat-icon-v2 admin-stat-icon-v2--blue">{{ ic.icon('calendar', 20) }}</span>
+          <div class="admin-stat-body-v2">
+            <span class="admin-stat-label-v2">Turnos hoy</span>
+            <div class="admin-stat-value-v2">{{ stats.today_appointments }}</div>
+          </div>
+        </div>
+        <div class="admin-stat-card-v2">
+          <span class="admin-stat-icon-v2 admin-stat-icon-v2--green">{{ ic.icon('trending-up', 20) }}</span>
+          <div class="admin-stat-body-v2">
+            <span class="admin-stat-label-v2">Turnos esta semana</span>
+            <div class="admin-stat-value-v2">{{ stats.week_appointments }}</div>
+            {% if stats.week_delta is not none %}
+            <span class="admin-stat-delta {{ 'admin-stat-delta--up' if stats.week_delta >= 0 else 'admin-stat-delta--down' }}">
+              {{ ic.icon('trending-up' if stats.week_delta >= 0 else 'trending-down', 13) }}
+              {{ '+' if stats.week_delta >= 0 }}{{ stats.week_delta }}% vs semana pasada
+            </span>
+            {% endif %}
+          </div>
+        </div>
+        <div class="admin-stat-card-v2">
+          <span class="admin-stat-icon-v2 admin-stat-icon-v2--purple">{{ ic.icon('user-plus', 20) }}</span>
+          <div class="admin-stat-body-v2">
+            <span class="admin-stat-label-v2">Clientes nuevos</span>
+            <div class="admin-stat-value-v2">{{ stats.new_customers_week }}</div>
+            {% if stats.customers_delta is not none %}
+            <span class="admin-stat-delta {{ 'admin-stat-delta--up' if stats.customers_delta >= 0 else 'admin-stat-delta--down' }}">
+              {{ ic.icon('trending-up' if stats.customers_delta >= 0 else 'trending-down', 13) }}
+              {{ '+' if stats.customers_delta >= 0 }}{{ stats.customers_delta }}% vs semana pasada
+            </span>
+            {% endif %}
+          </div>
+        </div>
+        <div class="admin-stat-card-v2">
+          <span class="admin-stat-icon-v2 admin-stat-icon-v2--amber">{{ ic.icon('dollar-sign', 20) }}</span>
+          <div class="admin-stat-body-v2">
+            <span class="admin-stat-label-v2">Ingresos (mes)</span>
+            <div class="admin-stat-value-v2">${{ '{:,.0f}'.format(stats.revenue_month).replace(',', '.') }}</div>
+            {% if stats.revenue_delta is not none %}
+            <span class="admin-stat-delta {{ 'admin-stat-delta--up' if stats.revenue_delta >= 0 else 'admin-stat-delta--down' }}">
+              {{ ic.icon('trending-up' if stats.revenue_delta >= 0 else 'trending-down', 13) }}
+              {{ '+' if stats.revenue_delta >= 0 }}{{ stats.revenue_delta }}% vs mes pasado
+            </span>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+
+      <div class="row g-3 mb-3">
+        <div class="col-lg-5">
+          {% if not setup_complete %}
+          <div class="admin-card setup-checklist-card">
+            <div class="admin-card-header">
+              <h2 class="admin-card-title">Configuración del negocio</h2>
+              <div class="setup-progress-pill">{{ setup_progress }}% completado</div>
+            </div>
+            <div class="setup-progress-bar-wrap">
+              <div class="setup-progress-bar" style="width:{{ setup_progress }}%"></div>
+            </div>
+            <div class="admin-card-body--compact">
+              {% for step in setup_checklist %}
+              <a href="{{ step.url }}" class="setup-step {% if step.ok %}setup-step--done{% endif %}" style="text-decoration:none;">
+                <div class="setup-step-check">
+                  {% if step.ok %}<span class="setup-check-icon">{{ ic.icon('check', 12) }}</span>
+                  {% else %}<span class="setup-check-empty"></span>{% endif %}
+                </div>
+                <div class="setup-step-body">
+                  <div class="setup-step-title">{{ step.title }}</div>
+                  <div class="setup-step-desc">{{ 'Completado' if step.ok else step.desc }}</div>
+                </div>
+                <span class="setup-step-arrow">{{ ic.icon('chevron-right', 16) }}</span>
+              </a>
+              {% endfor %}
+            </div>
+            <a href="{{ url_for('admin.dashboard', slug=company.slug, section='company') }}" class="btn btn-outline-dark btn-sm" style="margin:0 1.2rem 1.1rem;">Editar configuración</a>
+          </div>
+          {% else %}
+          <div class="admin-card">
+            <div class="admin-card-header">
+              <h2 class="admin-card-title">Configuración del negocio</h2>
+              <div class="setup-progress-pill">100% completado</div>
+            </div>
+            <div class="setup-progress-bar-wrap"><div class="setup-progress-bar" style="width:100%"></div></div>
+            <div class="admin-card-body--compact">
+              {% for step in setup_checklist %}
+              <div class="setup-step setup-step--done">
+                <div class="setup-step-check"><span class="setup-check-icon">{{ ic.icon('check', 12) }}</span></div>
+                <div class="setup-step-body"><div class="setup-step-title">{{ step.title }}</div><div class="setup-step-desc">Completado</div></div>
+                <span class="setup-step-arrow">{{ ic.icon('chevron-right', 16) }}</span>
+              </div>
+              {% endfor %}
+            </div>
+            <a href="{{ url_for('admin.dashboard', slug=company.slug, section='company') }}" class="btn btn-outline-dark btn-sm" style="margin:0 1.2rem 1.1rem;">Editar configuración</a>
+          </div>
+          {% endif %}
+        </div>
+
+        <div class="col-lg-7">
+          <div class="admin-card h-100">
+            <div class="admin-card-header">
+              <h2 class="admin-card-title">Próximos turnos</h2>
+              <a href="{{ url_for('admin.dashboard', slug=company.slug, section='agenda') }}" class="btn btn-outline-dark btn-sm">Ver agenda</a>
+            </div>
+            {% if upcoming %}
+            <div class="admin-card-body--compact">
+              {% for ap in upcoming %}
+              <div class="upcoming-item">
+                <div class="upcoming-time">
+                  <div>{{ ap.start_dt.strftime('%d/%m') }}</div>
+                  <div style="font-size:.85em;opacity:.7">{{ ap.start_dt.strftime('%H:%M') }}</div>
+                </div>
+                <div class="upcoming-info">
+                  <div class="upcoming-name">{{ ap.customer_display_name }}</div>
+                  <div class="upcoming-meta">{{ ap.service.name }} · {{ ap.employee.name }}</div>
+                </div>
+              </div>
+              {% endfor %}
+            </div>
+            {% else %}
+            <div class="admin-empty-state">
+              <span class="admin-empty-icon">{{ ic.icon('calendar', 30) }}</span>
+              <div class="admin-empty-title">No hay turnos próximos</div>
+              <div class="admin-empty-sub">Cuando tengas turnos programados, los vas a ver acá.</div>
+              <a href="{{ url_for('admin.dashboard', slug=company.slug, section='agenda') }}" class="btn btn-primary btn-sm">Ir a la agenda</a>
+            </div>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+
+      <div class="row g-3">
+        <div class="col-lg-4">
+          <div class="admin-card h-100">
+            <div class="admin-card-header">
+              <h2 class="admin-card-title">Prestaciones más reservadas</h2>
+              <a href="{{ url_for('admin.dashboard', slug=company.slug, section='services') }}" class="btn btn-outline-dark btn-sm">Ver todas</a>
+            </div>
+            <div class="admin-card-body--compact">
+              {% set max_count = services_rank_counts.get(services_rank[0].id, 0) if services_rank else 0 %}
+              {% for service in services_rank %}
+                {% set svc_count = services_rank_counts.get(service.id, 0) %}
+                <div class="rank-item">
+                  <span class="rank-badge">{{ loop.index }}</span>
+                  <div class="rank-item-body">
+                    <div class="rank-name">{{ service.name }}</div>
+                    <div class="rank-meta">{{ service.duration_min }} min · ${{ '{:,.0f}'.format(service.price).replace(',', '.') }}</div>
+                    <div class="rank-bar-wrap"><div class="rank-bar" style="width:{{ (svc_count / max_count * 100) if max_count else 0 }}%"></div></div>
+                  </div>
+                  <span class="rank-count">{{ svc_count }} turno{{ 's' if svc_count != 1 }}</span>
+                </div>
+              {% else %}
+              <div class="p-4 text-center text-secondary small">Todavía no hay datos.</div>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+
+        <div class="col-lg-4">
+          <div class="admin-card h-100" id="actividad-reciente">
+            <div class="admin-card-header"><h2 class="admin-card-title">Actividad reciente</h2></div>
+            <div class="admin-card-body--compact">
+              {% for item in recent_activity %}
+              <div class="admin-activity-item">
+                <span class="admin-activity-icon">{{ ic.icon(item.icon, 16) }}</span>
+                <div class="admin-activity-body">
+                  <div class="admin-activity-title">{{ item.title }}</div>
+                  <div class="admin-activity-sub">{{ item.sub }}</div>
+                </div>
+                <span class="admin-activity-time">{{ item.relative }}</span>
+              </div>
+              {% else %}
+              <div class="p-4 text-center text-secondary small">Todavía no hay actividad para mostrar.</div>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+
+        <div class="col-lg-4">
+          <div class="admin-card h-100">
+            <div class="admin-card-header"><h2 class="admin-card-title">Acciones rápidas</h2></div>
+            <div class="admin-card-body--compact" style="padding:.4rem 1.2rem 1.1rem;">
+              <a class="admin-quickaction" href="{{ url_for('admin.dashboard', slug=company.slug, section='agenda') }}">
+                <span class="admin-quickaction-icon">{{ ic.icon('calendar', 15) }}</span>
+                <span>Nuevo turno</span>{{ ic.icon('chevron-right', 15) }}
+              </a>
+              <a class="admin-quickaction" href="{{ url_for('admin.dashboard', slug=company.slug, section='customers') }}">
+                <span class="admin-quickaction-icon">{{ ic.icon('user-plus', 15) }}</span>
+                <span>Nuevo cliente</span>{{ ic.icon('chevron-right', 15) }}
+              </a>
+              <a class="admin-quickaction" href="{{ url_for('admin.dashboard', slug=company.slug, section='agenda') }}">
+                <span class="admin-quickaction-icon">{{ ic.icon('calendar-check', 15) }}</span>
+                <span>Ver agenda</span>{{ ic.icon('chevron-right', 15) }}
+              </a>
+              <a class="admin-quickaction" href="{{ url_for('public.company_page', slug=company.slug) }}" target="_blank">
+                <span class="admin-quickaction-icon">{{ ic.icon('globe', 15) }}</span>
+                <span>Ver página pública</span>{{ ic.icon('chevron-right', 15) }}
+              </a>
+              <a class="admin-quickaction" href="{{ url_for('admin.dashboard', slug=company.slug, section='blocked') }}">
+                <span class="admin-quickaction-icon">{{ ic.icon('ban', 15) }}</span>
+                <span>Bloquear horario</span>{{ ic.icon('chevron-right', 15) }}
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {% if not company.google_calendar %}
+      <div class="admin-tip-banner mt-3">
+        <div class="admin-tip-banner-left">
+          <span class="admin-tip-icon">{{ ic.icon('sparkle', 18) }}</span>
+          <div>
+            <strong>Tip para vos</strong>
+            <p>Conectá tu calendario de Google para evitar turnos duplicados y gestionar mejor tu tiempo.</p>
+          </div>
+        </div>
+        <a href="{{ url_for('admin.dashboard', slug=company.slug, section='integrations') }}" class="btn btn-outline-secondary btn-sm">Conectar calendario</a>
+      </div>
+      {% endif %}
+
+      <!-- Alertas de configuración incompleta -->
+      {% if services_without_professionals or professionals_without_services or professionals_without_schedules %}
+      <div class="admin-card mt-3" style="border-color:#fde68a;background:#fffbeb;">
+        <div class="admin-card-header" style="border-color:#fde68a;">
+          <h2 class="admin-card-title" style="color:#92400e;">Configuración incompleta</h2>
+        </div>
+        <div class="admin-card-body--compact">
+          {% for svc in services_without_professionals %}
+          <div class="setup-item">
+            <span>Prestación <strong>{{ svc.name }}</strong> no tiene profesionales asignados</span>
+            <a href="{{ url_for('admin.dashboard', slug=company.slug, section='professionals') }}" class="btn btn-outline-warning btn-sm">Asignar →</a>
+          </div>
+          {% endfor %}
+          {% for emp in professionals_without_services %}
+          <div class="setup-item">
+            <span>Profesional <strong>{{ emp.name }}</strong> no tiene prestaciones asignadas</span>
+            <a href="{{ url_for('admin.dashboard', slug=company.slug, section='professionals') }}" class="btn btn-outline-warning btn-sm">Asignar →</a>
+          </div>
+          {% endfor %}
+          {% for emp in professionals_without_schedules %}
+          <div class="setup-item">
+            <span>Profesional <strong>{{ emp.name }}</strong> no tiene franjas horarias cargadas</span>
+            <a href="{{ url_for('admin.dashboard', slug=company.slug, section='professionals') }}" class="btn btn-outline-warning btn-sm">Agregar →</a>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}

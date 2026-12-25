@@ -1,0 +1,11 @@
+{# Sección del panel: se incluye desde admin_dashboard.html #}
+{% import '_icons.html' as ic %}
+{% import '_address_fields.html' as addr %}
+{% import '_plan_lock.html' as pl %}
+      <div class="admin-page-header">
+        <div class="d-flex align-items-center gap-3">
+          <span class="admin-section-icon">{{ ic.icon('credit-card', 22) }}</span>
+          <div><h1 class="admin-page-title">Pagos</h1><p class="admin-page-sub">Registrá lo que cobrás por cada turno.</p></div>
+        </div>
+      </div>
+      {{ pl.upsell(company, PF.payments, 'Registro de pagos de turnos', 'Anotá qué turnos se cobraron, con qué medio y cuánto, y mirá lo cobrado del mes.') }}

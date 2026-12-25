@@ -1,0 +1,121 @@
+{# Sección del panel: se incluye desde admin_dashboard.html #}
+{% import '_icons.html' as ic %}
+{% import '_address_fields.html' as addr %}
+{% import '_plan_lock.html' as pl %}
+      <div class="admin-page-header">
+        <div class="d-flex align-items-center gap-3">
+          <span class="admin-section-icon">{{ ic.icon('credit-card', 22) }}</span>
+          <div>
+            <h1 class="admin-page-title">Pagos</h1>
+            <p class="admin-page-sub">Controlá tus ingresos y cobros.</p>
+          </div>
+        </div>
+        {% if unpaid_appointments %}
+        <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="collapse" data-bs-target="#new-payment-form">
+          {{ ic.icon('plus', 15) }} Registrar pago
+        </button>
+        {% endif %}
+      </div>
+
+      <div class="admin-stats-grid mb-3">
+        <div class="admin-stat-card-v2">
+          <span class="admin-stat-icon-v2 admin-stat-icon-v2--green">{{ ic.icon('dollar-sign', 18) }}</span>
+          <div class="admin-stat-body-v2">
+            <span class="admin-stat-label-v2">Cobrado (mes)</span>
+            <div class="admin-stat-value-v2">${{ '{:,.0f}'.format(payments_paid_month).replace(',', '.') }}</div>
+            {% if payments_paid_delta is not none %}
+            <span class="admin-stat-delta {{ 'admin-stat-delta--up' if payments_paid_delta >= 0 else 'admin-stat-delta--down' }}">{{ '+' if payments_paid_delta >= 0 }}{{ payments_paid_delta }}% vs mes pasado</span>
+            {% endif %}
+          </div>
+        </div>
+        <div class="admin-stat-card-v2">
+          <span class="admin-stat-icon-v2 admin-stat-icon-v2--amber">{{ ic.icon('clock', 18) }}</span>
+          <div class="admin-stat-body-v2">
+            <span class="admin-stat-label-v2">Pendiente</span>
+            <div class="admin-stat-value-v2">${{ '{:,.0f}'.format(payments_pending_total).replace(',', '.') }}</div>
+            <span class="admin-stat-sub">{{ payments_pending_count }} turno{{ 's' if payments_pending_count != 1 }} pendiente{{ 's' if payments_pending_count != 1 }}</span>
+          </div>
+        </div>
+        <div class="admin-stat-card-v2">
+          <span class="admin-stat-icon-v2 admin-stat-icon-v2--blue">{{ ic.icon('calendar', 18) }}</span>
+          <div class="admin-stat-body-v2">
+            <span class="admin-stat-label-v2">Este mes</span>
+            <div class="admin-stat-value-v2">{{ payments_month_count }}</div>
+            <span class="admin-stat-sub">turnos cobrados</span>
+          </div>
+        </div>
+        <div class="admin-stat-card-v2">
+          <span class="admin-stat-icon-v2 admin-stat-icon-v2--purple">{{ ic.icon('trending-up', 18) }}</span>
+          <div class="admin-stat-body-v2">
+            <span class="admin-stat-label-v2">Total histórico</span>
+            <div class="admin-stat-value-v2">${{ '{:,.0f}'.format(payments_total_historic).replace(',', '.') }}</div>
+          </div>
+        </div>
+      </div>
+
+      {% if unpaid_appointments %}
+      <div class="admin-card collapse mb-3" id="new-payment-form">
+        <div class="admin-card-header"><h2 class="admin-card-title">Registrar pago</h2></div>
+        <div class="admin-card-body">
+          <form method="post" action="{{ url_for('admin.update_appointment_payment', slug=company.slug) }}" class="row g-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="col-md-6"><label class="form-label">Turno</label>
+              <select class="form-select" name="appointment_id" onchange="document.getElementById('pay-amount').value=this.selectedOptions[0].dataset.price">
+                {% for ap in unpaid_appointments %}
+                <option value="{{ ap.id }}" data-price="{{ '%.0f'|format(ap.service.price) if ap.service else 0 }}">{{ ap.start_dt.strftime('%d/%m') }} · {{ ap.customer_display_name }} · {{ ap.service.name if ap.service else '—' }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-3"><label class="form-label">Monto</label><input class="form-control" id="pay-amount" type="number" step="0.01" name="paid_amount" value="{{ '%.0f'|format(unpaid_appointments[0].service.price) if unpaid_appointments[0].service else '' }}"></div>
+            <div class="col-md-3"><label class="form-label">Método</label>
+              <select class="form-select" name="payment_method"><option>Efectivo</option><option>Transferencia</option><option>Mercado Pago</option><option>Tarjeta</option></select>
+            </div>
+            <div class="col-md-4"><label class="form-label">Estado</label>
+              <select class="form-select" name="payment_status"><option value="PAID">Pagado</option><option value="PENDING">Pendiente</option></select>
+            </div>
+            <div class="col-md-8"><label class="form-label">Notas</label><input class="form-control" name="payment_notes" placeholder="Ej: seña, servicio adicional..."></div>
+            <div class="col-12"><button class="btn btn-primary">Guardar pago</button></div>
+          </form>
+        </div>
+      </div>
+      {% endif %}
+
+      <div class="admin-card">
+        <div class="admin-table-wrap">
+          <table class="admin-table">
+            <thead><tr><th>Fecha</th><th>Cliente</th><th>Monto</th><th>Método</th><th>Estado</th><th>Notas</th></tr></thead>
+            <tbody>
+              {% for ap in payments_list %}
+              <tr>
+                <td>{{ ap.start_dt.strftime('%d/%m/%Y') }}</td>
+                <td>{{ ap.customer_display_name }}</td>
+                <td class="fw-bold">${{ '{:,.0f}'.format(ap.paid_amount).replace(',', '.') if ap.paid_amount else '—' }}</td>
+                <td>{{ ap.payment_method or '—' }}</td>
+                <td><span class="entity-badge {{ 'entity-badge--active' if ap.payment_status == 'PAID' else '' }}" {% if ap.payment_status != 'PAID' %}style="background:#fff6e4;color:#c98a1e;"{% endif %}>{{ 'Pagado' if ap.payment_status == 'PAID' else 'Pendiente' }}</span></td>
+                <td class="text-muted text-sm">{{ ap.payment_notes or (ap.service.name if ap.service) }}</td>
+              </tr>
+              {% else %}
+              <tr><td colspan="6" class="p-4 text-center text-secondary small">Todavía no registraste ningún pago. {% if unpaid_appointments %}Usá "Registrar pago" arriba.{% endif %}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% if payments_pages > 1 %}
+        <div class="admin-pagination">
+          <span class="text-muted text-sm">Mostrando {{ payments_list|length }} de {{ payments_total_rows }} pagos</span>
+          <div class="admin-pagination-btns">
+            <a class="btn btn-outline-secondary btn-sm {{ 'disabled' if payments_page <= 1 }}" href="{{ url_for('admin.dashboard', slug=company.slug, section='payments', payments_page=payments_page-1) }}">‹</a>
+            {% for p in range(1, payments_pages+1) %}
+              {% if p == payments_page %}<span class="admin-pagination-current">{{ p }}</span>
+              {% elif p == 1 or p == payments_pages or (p >= payments_page-1 and p <= payments_page+1) %}
+                <a href="{{ url_for('admin.dashboard', slug=company.slug, section='payments', payments_page=p) }}">{{ p }}</a>
+              {% elif p == 2 or p == payments_pages-1 %}<span class="text-muted">…</span>
+              {% endif %}
+            {% endfor %}
+            <a class="btn btn-outline-secondary btn-sm {{ 'disabled' if payments_page >= payments_pages }}" href="{{ url_for('admin.dashboard', slug=company.slug, section='payments', payments_page=payments_page+1) }}">›</a>
+          </div>
+        </div>
+        {% endif %}
+      </div>
+
+    <!-- ════ SETTINGS ══════════════════════════════════════ -->

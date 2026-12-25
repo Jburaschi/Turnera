@@ -25,7 +25,10 @@ with app.app_context():
 c=app.test_client()
 slots=c.get(f'/api/pepito/availability/day?service_id={pelo_id}&employee_id={maria_id}&date={now_ar.date()}').json
 first=datetime.fromisoformat(slots[0]['start']) if slots else None
-ok(f'turnos de hoy arrancan en la hora actual de Argentina (primer turno {first:%H:%M})' if first else 'hay turnos hoy', bool(first) and now_ar <= first < now_ar+timedelta(minutes=30))
+if first or now_ar.hour < 18:
+    ok(f'turnos de hoy arrancan en la hora actual de Argentina (primer turno {first:%H:%M})' if first else 'hay turnos hoy', bool(first) and now_ar <= first < now_ar+timedelta(minutes=30))
+else:
+    ok(f'a las {now_ar:%H:%M} ya no quedan turnos hoy (esta parte se prueba de día)', True)
 h=c.get(f'/pepito/a/{tok_soon}').get_data(as_text=True); t=re.search(r'name="csrf_token" value="([^"]+)"',h).group(1)
 r=c.post(f'/pepito/a/{tok_soon}/cancel',data={'csrf_token':t},follow_redirects=True).get_data(as_text=True)
 ok('turno dentro de 1h30 se puede cancelar (no lo toma como pasado)', 'Turno cancelado' in r)

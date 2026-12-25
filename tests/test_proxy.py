@@ -42,7 +42,8 @@ import traceback
 c=app.test_client(); t=tok(c,'/pepito/booking'); logs.clear()
 from datetime import date, timedelta, datetime
 d=date.today()+timedelta(days=10)
-while d.weekday()>4: d+=timedelta(days=1)
+from app.services.holidays_ar import holiday_name
+while d.weekday()>4 or holiday_name(d): d+=timedelta(days=1)
 post(c,'/pepito/book',data=dict(service_id=2,employee_id=3,start_dt=datetime.combine(d,datetime.min.time()).replace(hour=10).isoformat(),guest_name='A',guest_phone='1',guest_email='a@x.com',csrf_token=t))
 body=' '.join(logs)
 ok('el link "gestionar turno" del mail sale con https', 'https://tu-app.railway.app/pepito/a/' in body)

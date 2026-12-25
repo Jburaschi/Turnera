@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
 {% import '_icons.html' as ic %}
 {% import '_address_fields.html' as addr %}
+{% import '_platform_macros.html' as pm with context %}
 {% block title %}Plataforma · Turnex{% endblock %}
 {% block topnav %}{% endblock %}
 
@@ -282,6 +283,7 @@
             <div class="p-5 text-center text-secondary small">{% if all_count %}No hay empresas que coincidan con la búsqueda.{% else %}Todavía no hay empresas cargadas.{% endif %}</div>
             {% endfor %}
           </div>
+          {{ pm.pager(page, pages, 'platform.dashboard') }}
         </div>
       </div>
 

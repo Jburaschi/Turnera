@@ -1,0 +1,99 @@
+{# Sección del panel: se incluye desde admin_dashboard.html #}
+{% import '_icons.html' as ic %}
+{% import '_address_fields.html' as addr %}
+{% import '_plan_lock.html' as pl %}
+      <div class="admin-page-header">
+        <div class="d-flex align-items-center gap-3">
+          <span class="admin-section-icon">{{ ic.icon('plug', 22) }}</span>
+          <div>
+            <h1 class="admin-page-title">Integraciones</h1>
+            <p class="admin-page-sub">Conectá herramientas externas para automatizar tu agenda.</p>
+          </div>
+        </div>
+        <span class="entity-badge entity-badge--inactive">Plan {{ company.plan_name }}</span>
+      </div>
+
+      <div class="row g-3 mb-3">
+        <div class="col-md-4">
+          <div class="admin-integration-card">
+            <div class="admin-integration-icon" style="background:#eef1ff;color:#3654f0;">{{ ic.icon('calendar', 22) }}</div>
+            <div class="fw-semibold mb-1">Google Calendar</div>
+            <p class="text-muted text-sm mb-2">Sincronizá tus turnos automáticamente.</p>
+            {% set gconn = company.google_calendar %}
+            {% if gconn and gconn.enabled and gconn.refresh_token %}
+              <span class="entity-badge entity-badge--active mb-2 d-inline-block">{{ ic.icon('check', 12) }} Conectado</span><br>
+              <form method="post" action="{{ url_for('admin.google_disconnect', slug=company.slug) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="btn btn-outline-dark btn-sm">Desconectar</button>
+              </form>
+            {% elif not google_plan_enabled %}
+              <span class="entity-badge entity-badge--inactive mb-2 d-inline-block">Disponible en PRO/PREMIUM</span><br>
+              <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('admin.dashboard', slug=company.slug, section='plan') }}">Ver planes</a>
+            {% else %}
+              <span class="entity-badge mb-2 d-inline-block" style="background:#fff6e4;color:#c98a1e;">No conectado</span><br>
+              <a class="btn btn-primary btn-sm" href="{{ url_for('admin.google_connect', slug=company.slug) }}">Conectar</a>
+            {% endif %}
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="admin-integration-card">
+            <div class="admin-integration-icon" style="background:#eafaf0;color:#16a34a;">{{ ic.icon('mail', 22) }}</div>
+            <div class="fw-semibold mb-1">WhatsApp Business</div>
+            <p class="text-muted text-sm mb-2">Recordatorios y notificaciones automáticas.</p>
+            <span class="entity-badge entity-badge--inactive mb-2 d-inline-block">Próximamente</span>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="admin-integration-card">
+            <div class="admin-integration-icon" style="background:#eef6ff;color:#0891b2;">{{ ic.icon('credit-card', 22) }}</div>
+            <div class="fw-semibold mb-1">Mercado Pago</div>
+            <p class="text-muted text-sm mb-2">Cobros online para tus clientes.</p>
+            <span class="entity-badge entity-badge--inactive mb-2 d-inline-block">Próximamente</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="admin-card">
+        <div class="admin-card-header"><h2 class="admin-card-title">Qué se sincroniza con Google Calendar</h2></div>
+        <div class="admin-card-body">
+          <ul class="mb-0 small text-secondary" style="padding-left:1.1rem; line-height:1.8;">
+            <li>Al reservar → crea el evento en tu calendario (título: prestación · cliente · profesional)</li>
+            <li>Al reprogramar → actualiza fecha, hora y profesional</li>
+            <li>Al cancelar → elimina el evento</li>
+            <li>Si el profesional tiene cargado su email, el turno también le aparece en su calendario</li>
+          </ul>
+        </div>
+      </div>
+
+      {% if google_plan_enabled %}
+      {% set gconn = company.google_calendar %}
+      <div class="admin-card gstaff-card">
+        <div class="admin-card-header"><h2 class="admin-card-title">Profesionales en Google Calendar</h2></div>
+        <div class="admin-card-body">
+          <p class="small text-secondary mb-3">Cada profesional tiene un color en tu calendario. Para que sus turnos le aparezcan en su propio calendario, cargá su email en la ficha del profesional.</p>
+          <ul class="gstaff-list">
+            {% for p in company.employees if p.active %}
+            {% set gc = google_color(p) %}
+            <li>
+              <span class="gstaff-color" style="background:{{ gc[1] }}" title="{{ gc[0] }}"></span>
+              <span class="gstaff-name">{{ p.name }}</span>
+              <span class="gstaff-mail">{% if p.calendar_email %}{{ ic.icon('check', 12) }} {{ p.calendar_email }}{% else %}<span class="text-secondary">Sin email: solo en tu calendario</span>{% endif %}</span>
+              <a class="pf-btn-soft gstaff-edit" href="{{ url_for('admin.dashboard', slug=company.slug, section='professionals', pro=p.id) }}">{{ 'Cambiar' if p.calendar_email else 'Cargar email' }}</a>
+            </li>
+            {% else %}
+            <li class="text-secondary small">Todavía no hay profesionales activos.</li>
+            {% endfor %}
+          </ul>
+          {% if gconn and gconn.enabled and gconn.refresh_token %}
+          <form method="post" action="{{ url_for('admin.google_settings', slug=company.slug) }}" class="gstaff-notify">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label class="d-flex align-items-start gap-2 m-0">
+              <input type="checkbox" name="notify_staff" value="1" {% if gconn.notify_staff %}checked{% endif %} onchange="this.form.submit()" style="margin-top:.2rem;">
+              <span><strong>Avisar por mail a los profesionales</strong><br><span class="small text-secondary">Google les manda un mail de invitación por cada turno nuevo, cambio o cancelación. Si está apagado, el turno solo aparece en su calendario.</span></span>
+            </label>
+          </form>
+          <p class="small text-secondary mt-3 mb-0">Si a un profesional con Gmail no le aparecen los turnos: en Google Calendar → Configuración → «Agregar invitaciones a mi calendario», que elija «De todos», o activá el aviso por mail de arriba.</p>
+          {% endif %}
+        </div>
+      </div>
+      {% endif %}

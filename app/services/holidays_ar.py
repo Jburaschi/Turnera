@@ -11,7 +11,7 @@ cuando el gobierno los anuncia, alcanza con actualizar la versión de
 """
 from __future__ import annotations
 
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time
 from functools import lru_cache
 
 # Días no laborables (optativos): no cierran la agenda automáticamente
@@ -56,12 +56,16 @@ def upcoming_holidays(company, start: date, months: int = 12):
         days.update(national_holidays(y))
     limit = date(start.year + (start.month - 1 + months) // 12, (start.month - 1 + months) % 12 + 1, 1)
     opened = {o.day for o in HolidayOptOut.query.filter_by(company_id=company.id).all()}
-    rows = []
-    for d in sorted(k for k in days if start <= k < limit):
-        booked = Appointment.query.filter(
-            Appointment.company_id == company.id, Appointment.status == 'BOOKED',
-            Appointment.start_dt >= datetime.combine(d, time.min),
-            Appointment.start_dt < datetime.combine(d + timedelta(days=1), time.min),
-        ).count()
-        rows.append({'day': d, 'name': days[d], 'open': d in opened, 'booked': booked})
-    return rows
+    holidays_in_range = sorted(k for k in days if start <= k < limit)
+    # Turnos reservados en esos feriados: una sola consulta (antes, una por feriado).
+    booked_by_day = {}
+    if holidays_in_range:
+        from sqlalchemy import or_
+        ranges = [Appointment.start_dt.between(datetime.combine(d, time.min), datetime.combine(d, time.max))
+                  for d in holidays_in_range]
+        for (start_dt,) in (Appointment.query.with_entities(Appointment.start_dt)
+                            .filter(Appointment.company_id == company.id, Appointment.status == 'BOOKED',
+                                    or_(*ranges))):
+            booked_by_day[start_dt.date()] = booked_by_day.get(start_dt.date(), 0) + 1
+    return [{'day': d, 'name': days[d], 'open': d in opened, 'booked': booked_by_day.get(d, 0)}
+            for d in holidays_in_range]

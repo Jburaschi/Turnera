@@ -15,8 +15,9 @@ def csrf_of(client, url):
     return m.group(1)
 
 # next weekday slot at 10:00 for María (service 1 Uñas 120min)
+from app.services.holidays_ar import holiday_name
 d=date.today()+timedelta(days=7)
-while d.weekday()>4: d+=timedelta(days=1)
+while d.weekday()>4 or holiday_name(d): d+=timedelta(days=1)   # día hábil que no sea feriado
 slot=datetime.combine(d,datetime.min.time()).replace(hour=14).isoformat()
 
 # 1) takeover

@@ -85,7 +85,13 @@ este cambio, ya tiene `pepito`: desactivala desde Plataforma.
 | `GOOGLE_REDIRECT_URI` | Opcional | Fija la URL de retorno de Google. Por defecto `https://<tu-dominio>/admin/integrations/google/callback`. |
 | `SEED_DEMO` | Opcional | `1` crea la empresa demo `pepito` aunque sea producción (solo para staging). |
 | `TRUSTED_PROXIES` | Opcional | Cantidad de proxies delante de la app. Por defecto `1` en producción (Railway/Render) y `0` en local. |
-| `REDIS_URL` | Opcional | Redis para el límite de intentos (login, reservas). Sin Redis el límite vive en la memoria del proceso. |
+| `REDIS_URL` | Opcional | Redis para el límite de intentos (login, reservas) y para la cola de tareas. Sin Redis el límite vive en la memoria del proceso. |
+| `USE_TASK_QUEUE` | Opcional | `1` manda los mails y Google Calendar a la cola de Redis (ver "Cola de tareas"). Activalo **solo** con el worker corriendo. |
+| `S3_BUCKET` | Opcional | Bucket donde guardar las imágenes (ver "Imágenes"). Sin esto, van a la base como siempre. |
+| `S3_ENDPOINT_URL` | Con R2/B2 | Ej. R2: `https://<id-de-cuenta>.r2.cloudflarestorage.com`. Con Amazon S3 dejalo vacío. |
+| `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` | Con bucket | Credenciales con permiso de escritura en el bucket. |
+| `S3_REGION` | Opcional | Por defecto `auto` (R2). Con Amazon S3, la región del bucket (ej. `sa-east-1`). |
+| `S3_PUBLIC_URL` | Recomendada | Dirección pública del bucket (ej. `https://img.tudominio.com`). Sin ella, cada imagen se sirve con un link firmado que dura una hora. |
 | `WEB_CONCURRENCY` / `GUNICORN_THREADS` | Opcional | Procesos e hilos de gunicorn (por defecto `1` y `8`). Con más de un proceso, configurá `REDIS_URL` para que el límite de intentos sea compartido. |
 
 ---
@@ -187,9 +193,12 @@ les manda el mail si hay email y los marca para no repetir. Devuelve un JSON con
   profesional a la misma hora. Si ya existen turnos duplicados, el log lo avisa
   (`No se pudo crear el índice uq_appointment_employee_start_booked`): resolvé
   esos turnos y reiniciá.
-- Al arrancar se crean las tablas nuevas y se agregan solas las columnas
-  opcionales nuevas (en SQLite y en Postgres), sin tocar los datos. Para
-  cambios más grandes de modelos va a hacer falta una migración (Alembic).
+- Al arrancar, la app deja la base al día sola con las migraciones de Alembic
+  (ver "Cambios en la base de datos" más abajo).
+- Al arrancar también se crean los índices de rendimiento que falten. Con
+  tablas muy grandes en Postgres conviene crearlos antes a mano con
+  `CREATE INDEX CONCURRENTLY` (los nombres están en `PERFORMANCE_INDEXES`, al
+  final de `app/models.py`) para no frenar las escrituras mientras se crean.
 - La conexión a Postgres revisa cada conexión antes de usarla
   (`pool_pre_ping`): así Neon puede "dormir" la base sin que la primera visita
   dé error.
@@ -197,6 +206,102 @@ les manda el mail si hay email y los marca para no repetir. Devuelve un JSON con
   Cuando el gobierno anuncia los feriados trasladables o turísticos de un año,
   actualizá su versión en `requirements.txt`. Cada negocio puede abrir un
   feriado desde Bloqueos.
+
+## Cola de tareas (Redis)
+
+Por defecto, los mails salen en un hilo del proceso web y Google Calendar se
+sincroniza en el momento, mientras el cliente espera. Para crecer conviene
+pasarlos a una **cola en Redis** que procesa un **worker** aparte:
+
+- el cliente no espera a Google ni al servidor de mail;
+- si algo falla se reintenta solo (a los 30 s, 2 min y 10 min);
+- un redeploy no pierde los mails pendientes.
+
+Cómo activarla:
+
+1. Agregá un Redis (en Railway: **New → Database → Redis**) y poné su URL en
+   `REDIS_URL` en la app web.
+2. Creá un **segundo servicio** con el mismo repositorio y las mismas variables,
+   con el comando de inicio `python worker.py` (es el `worker:` del Procfile).
+   En Render: **New → Background Worker**.
+3. Con el worker andando, poné `USE_TASK_QUEUE=1` en los dos servicios.
+
+`/internal/cron/health` muestra el estado de la cola (`pending` = tareas
+esperando, `failed` = fallaron después de todos los reintentos). Si Redis deja
+de responder, la app vuelve sola a mandar los mails sin cola.
+
+Con la cola activa ya podés subir `WEB_CONCURRENCY` (varios procesos web): el
+límite de intentos y las tareas se comparten por Redis.
+
+---
+
+## Imágenes (S3 / Cloudflare R2)
+
+Por defecto los logos y fotos se guardan en la base de datos. Con muchos
+negocios conviene un almacenamiento de archivos: la base no crece y las
+imágenes las sirve el almacenamiento, no la app. Sirve cualquiera compatible
+con S3; **Cloudflare R2** no cobra la transferencia.
+
+1. Creá el bucket (en R2: **R2 → Create bucket**) y un token de API con
+   permiso de lectura y escritura en ese bucket.
+2. Para que las imágenes se vean sin pasar por la app, habilitá el acceso
+   público del bucket (en R2: **Settings → Public access**, mejor con un
+   dominio propio) y poné esa dirección en `S3_PUBLIC_URL`.
+3. Configurá `S3_BUCKET`, `S3_ENDPOINT_URL`, `S3_ACCESS_KEY_ID` y
+   `S3_SECRET_ACCESS_KEY` y redeployá. Desde ahí, lo que se suba va al bucket.
+4. Pasá al bucket las imágenes que ya estaban en la base:
+
+```bash
+flask --app app:create_app imagenes estado   # cuántas hay en cada lado
+flask --app app:create_app imagenes mover    # se puede cortar y volver a correr
+```
+
+Los links de las imágenes no cambian (siguen siendo `/media/<id>`): la app
+redirige al bucket. Si el bucket falla al subir una imagen, se guarda en la
+base para no perderla.
+
+---
+
+## Cambios en la base de datos
+
+El esquema se maneja con **Alembic** (Flask-Migrate). Las migraciones están en
+`migrations/versions/` y se aplican solas al arrancar la app:
+
+- Base vacía: se crean todas las tablas y se marca con la última migración.
+- Base de antes de Alembic (la que ya tenías): se le agrega lo que falte, se
+  marca con la migración inicial `0001` y se aplican las siguientes. No se
+  borra ni se modifica ningún dato.
+- En Postgres, si arrancan varios procesos a la vez, solo uno migra y el
+  resto espera.
+
+Para cambiar un modelo (agregar una columna, una tabla, un índice):
+
+```bash
+# 1. cambiá app/models.py
+# 2. generá la migración (con DATABASE_URL apuntando a una base al día)
+flask --app app:create_app db migrate -m "agrega X a turnos"
+# 3. revisá el archivo nuevo en migrations/versions/ y subilo con el cambio
+```
+
+Al desplegar, la app aplica la migración al arrancar. A mano:
+`flask --app app:create_app db upgrade`. Para ver en qué versión está una base:
+`flask --app app:create_app db current`.
+
+---
+
+## Estructura del código
+
+| Dónde | Qué |
+|---|---|
+| `app/blueprints/admin/` | Panel del negocio, dividido por tema: `dashboard.py` (la pantalla), `sections.py` (datos de cada sección; solo se calcula la que se muestra), `agenda.py`, `catalog.py` (prestaciones y profesionales), `customers.py`, `business.py`, `integrations.py`, `account.py` y `helpers.py`. |
+| `app/templates/admin/sections/` | Una plantilla por sección del panel; `admin_dashboard.html` es solo el marco (menú y barra superior). |
+| `app/services/availability.py` | Horarios libres. Carga turnos, bloqueos y reservas temporales de todo el rango (un día o un mes) en 3 consultas y los cruza en memoria. |
+| `app/schema.py` + `migrations/` | Creación y migración de la base. |
+| `app/tasks.py` + `worker.py` | Cola de tareas en Redis (mails y Google Calendar) y su worker. |
+| `app/services/storage.py` + `app/cli.py` | Imágenes en la base o en un bucket S3/R2, y el comando `imagenes`. |
+| `app/models.py` | Modelos e índices de rendimiento (`PERFORMANCE_INDEXES`). |
+
+---
 
 ## Pruebas automáticas
 

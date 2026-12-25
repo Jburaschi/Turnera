@@ -282,6 +282,19 @@ def ensure_booking_indexes(engine) -> None:
               f'{exc}')
 
 
+def ensure_performance_indexes(engine) -> None:
+    """Crea en bases existentes los índices de models.PERFORMANCE_INDEXES que
+    falten (SQLite y Postgres). Es seguro correrlo en cada arranque.
+    En Postgres, con tablas muy grandes, conviene crearlos antes a mano con
+    CREATE INDEX CONCURRENTLY para no frenar las escrituras mientras se crean."""
+    from .models import PERFORMANCE_INDEXES
+    for index in PERFORMANCE_INDEXES:
+        try:
+            index.create(bind=engine, checkfirst=True)
+        except Exception as exc:  # otro proceso pudo haberlo creado al mismo tiempo
+            print(f'⚠ No se pudo crear el índice {index.name}: {exc}')
+
+
 # Columnas agregadas después de que ya había bases en uso (SQLite o Postgres).
 # `db.create_all()` no agrega columnas a tablas que ya existen; esto sí, sin
 # tocar los datos. Solo agrega columnas opcionales (NULL), nunca borra.

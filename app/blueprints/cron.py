@@ -103,4 +103,5 @@ def send_reminders():
 @cron_bp.route('/health', methods=['GET'])
 def health():
     """Endpoint de verificación — no requiere token."""
-    return jsonify({'ok': True, 'time': datetime.utcnow().isoformat()})
+    from ..tasks import queue_status
+    return jsonify({'ok': True, 'time': datetime.utcnow().isoformat(), 'queue': queue_status()})

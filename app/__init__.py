@@ -2,7 +2,7 @@ import hmac
 import os
 from flask import Flask, render_template
 from werkzeug.middleware.proxy_fix import ProxyFix
-from .extensions import db, login_manager, csrf, limiter, mail
+from .extensions import db, login_manager, csrf, limiter, mail, migrate
 from .models import AdminUser, Customer, PlatformUser, session_fingerprint
 from .blueprints.public import public_bp
 from .blueprints.admin import admin_bp
@@ -14,7 +14,8 @@ from .blueprints.media import media_bp
 from .seed import seed_if_empty
 from .timeutils import utc_to_ar
 from .utils import css_color, format_ars, dia_corto, mes_corto, safe_url
-from .sqlite_migrations import run_sqlite_migrations, ensure_booking_indexes, ensure_new_columns
+from .schema import MIGRATIONS_DIR, init_schema
+from .tasks import env_flag
 
 
 def create_app():
@@ -101,6 +102,11 @@ def create_app():
     # Límite de intentos (login, reservas): con REDIS_URL se comparte entre todos
     # los procesos; sin Redis vive en la memoria de cada proceso, por eso el
     # Procfile arranca un solo proceso (con varios hilos) por defecto.
+    # Cola de tareas (mails y Google Calendar) en Redis: ver app/tasks.py
+    app.config['REDIS_URL'] = os.getenv('REDIS_URL') or None
+    app.config['USE_TASK_QUEUE'] = env_flag('USE_TASK_QUEUE')
+    if app.config['USE_TASK_QUEUE'] and not app.config['REDIS_URL']:
+        app.logger.warning('USE_TASK_QUEUE=1 pero falta REDIS_URL: los mails y Google Calendar se hacen sin cola.')
     storage = os.getenv('RATELIMIT_STORAGE_URI') or os.getenv('REDIS_URL') or 'memory://'
     app.config['RATELIMIT_STORAGE_URI'] = storage
     app.config['RATELIMIT_SWALLOW_ERRORS'] = True   # si Redis se cae, no se bloquea el login
@@ -146,6 +152,8 @@ def create_app():
     # con CRON_SECRET, no con CSRF. Sin esto, el POST devolvía 400.
     csrf.exempt(cron_bp)
     app.register_blueprint(media_bp)
+    from .cli import imagenes_cli
+    app.cli.add_command(imagenes_cli)
 
     # ── Hora de Argentina en plantillas ──────────────────────────────────────
     # Las marcas del sistema (created_at, vencimientos) se guardan en UTC:
@@ -214,14 +222,11 @@ def create_app():
         return render_template('errors/500.html'), 500
 
     # ── DB y seed ─────────────────────────────────────────────────────────────
+    # Esquema con migraciones de Alembic (carpeta migrations/). Ver schema.py y
+    # README > "Cambios en la base de datos".
+    migrate.init_app(app, db, directory=MIGRATIONS_DIR, render_as_batch=True)
     with app.app_context():
-        db.create_all()
-        try:
-            run_sqlite_migrations(db.engine)
-        except Exception as e:
-            print(f'⚠ Error corriendo migraciones: {e}')
-        ensure_new_columns(db.engine)
-        ensure_booking_indexes(db.engine)
+        init_schema()
         seed_if_empty()
 
     return app

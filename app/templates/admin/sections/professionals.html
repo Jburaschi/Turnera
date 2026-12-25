@@ -1,0 +1,70 @@
+{# Sección del panel: se incluye desde admin_dashboard.html #}
+{% import '_icons.html' as ic %}
+{% import '_address_fields.html' as addr %}
+{% import '_plan_lock.html' as pl %}
+    {% if pro_form %}
+      {% include '_professional_form.html' %}
+    {% else %}
+      <div class="admin-page-header">
+        <div class="d-flex align-items-center gap-3">
+          <span class="admin-section-icon">{{ ic.icon('user', 22) }}</span>
+          <div>
+            <h1 class="admin-page-title">Profesionales</h1>
+            <p class="admin-page-sub">Administrá tu equipo de trabajo.</p>
+          </div>
+        </div>
+        {% set pro_limit = plan_limit(company, 'professionals') %}
+        {% if pro_limit is not none and (company.employees|selectattr('active')|list|length) >= pro_limit %}
+          {{ pl.limit_notice(company, 'professionals', 'profesional' if pro_limit == 1 else 'profesionales') }}
+        {% else %}
+        <a class="btn btn-primary btn-sm" href="{{ url_for('admin.dashboard', slug=company.slug, section='professionals', pro='new') }}">
+          {{ ic.icon('plus', 15) }} Nuevo profesional
+        </a>
+        {% endif %}
+      </div>
+
+      <div class="admin-card">
+        <div class="admin-table-wrap">
+          <table class="admin-table m-cards">
+            <thead><tr><th>Profesional</th><th>Estado</th><th>Prestaciones</th><th>Horario</th><th style="text-align:right;">Acciones</th></tr></thead>
+            <tbody>
+              {% for professional in company.employees %}
+              {% set days_open = professional.schedules|map(attribute='weekday')|unique|list %}
+              <tr>
+                <td>
+                  <div class="admin-table-person">
+                    <span class="admin-table-avatar" style="background:#2d2d38">{{ professional.name[0]|upper }}</span>
+                    <div class="fw-semibold">{{ professional.name }}</div>
+                  </div>
+                </td>
+                <td>
+                  <form method="post" action="{{ url_for('admin.toggle_employee_active', slug=company.slug, employee_id=professional.id) }}" class="d-inline"
+                        onsubmit="return confirm('{% if professional.active %}¿Seguro que querés desactivar a {{ professional.name }}? No va a aparecer más para reservar turnos nuevos.{% else %}¿Activar a {{ professional.name }}? Va a volver a aparecer para reservar turnos.{% endif %}');">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="entity-badge entity-badge--btn {% if professional.active %}entity-badge--active{% else %}entity-badge--inactive{% endif %}" title="Clic para {{ 'desactivar' if professional.active else 'activar' }}">{{ 'Activo' if professional.active else 'Inactivo' }}</button>
+                  </form>
+                </td>
+                <td class="text-sm">
+                  {% if professional.services %}
+                    {{ professional.services[:2]|map(attribute='name')|join(', ') }}{% if professional.services|length > 2 %} +{{ professional.services|length - 2 }} más{% endif %}
+                  {% else %}<span class="text-muted">Sin prestaciones</span>{% endif %}
+                </td>
+                <td class="text-sm">
+                  {% if professional.schedules %}
+                    {{ days_open|length }} día{{ 's' if days_open|length != 1 }}/sem.
+                  {% else %}<span class="text-muted">Sin horario</span>{% endif %}
+                </td>
+                <td style="text-align:right;">
+                  <a class="admin-icon-btn" href="{{ url_for('admin.dashboard', slug=company.slug, section='professionals', pro=professional.id) }}" title="Editar" aria-label="Editar a {{ professional.name }}">{{ ic.icon('edit', 15) }}</a>
+                </td>
+              </tr>
+              {% else %}
+              <tr><td colspan="5" class="p-4 text-center text-secondary small">Todavía no hay profesionales cargados.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    {% endif %}
+
+    <!-- ════ SERVICES ════════════════════════════════════ -->
